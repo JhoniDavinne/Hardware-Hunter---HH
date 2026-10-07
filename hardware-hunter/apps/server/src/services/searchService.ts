@@ -1,0 +1,223 @@
+import type { RunMetrics, SearchProgress, SearchRequest, UrlPreview } from "@shared/types";
+import { OlxHttpClient, OlxRefusedError } from "../olx/client/OlxHttpClient";
+import { matchesSelectedCategories, selectedCategorySlugs, subcategoryFromAdUrl } from "../olx/config/categories";
+import { DEFAULT_OLX_POLICY, type OlxRequestPolicy } from "../olx/config/policy";
+import { resolveLocation } from "../olx/config/locations";
+import { OlxSearchPageParser } from "../olx/parser/OlxSearchPageParser";
+import type { ParsedAd } from "../olx/parser/types";
+import { buildSearchUrls } from "../olx/url-builder/buildSearchUrls";
+import { decideLocalFilters } from "../filters/localFilters";
+import { dedupeByExternalId } from "../ranking/dedupe";
+import { calculateOpportunityScore } from "../ranking/scoreEngine";
+import { buildTags } from "../ranking/tagEngine";
+import { upsertAdvertisement } from "../repositories/advertisements";
+import { createRun, finishRun, getRunStatus, linkRunAd, updateRunProgress } from "../repositories/searchRuns";
+import { delay } from "../utils/guards";
+import { logger } from "../utils/logger";
+
+interface Counters {
+  collected: number;
+  newAds: number;
+  duplicates: number;
+  errors: number;
+  highScore: number;
+  pagesCompleted: number;
+  rawAds: number;
+  uniqueAds: number;
+}
+
+export class SearchService {
+  constructor(
+    private readonly client = new OlxHttpClient(),
+    private readonly parser = new OlxSearchPageParser(),
+    private readonly policy: OlxRequestPolicy = DEFAULT_OLX_POLICY,
+  ) {}
+
+  start(request: SearchRequest, savedSearchId: number | null = null): { id: number; preview: UrlPreview } {
+    selectedCategorySlugs(request.categories);
+    const preview = buildSearchUrls(request, 1);
+    const id = createRun(savedSearchId, request.resultLimit);
+    void this.execute(id, request).catch((error: unknown) => {
+      logger.error("busca falhou", error);
+      finishRun(id, "failed", null, error instanceof Error ? error.message : "Falha na busca.");
+    });
+    return { id, preview };
+  }
+
+  async execute(id: number, request: SearchRequest): Promise<void> {
+    const started = Date.now();
+    const selectedSlugs = selectedCategorySlugs(request.categories);
+    const location = resolveLocation(request.location);
+    const seen = new Set<string>();
+    const counters: Counters = {
+      collected: 0,
+      newAds: 0,
+      duplicates: 0,
+      errors: 0,
+      highScore: 0,
+      pagesCompleted: 0,
+      rawAds: 0,
+      uniqueAds: 0,
+    };
+    const progress: SearchProgress = {
+      currentCategory: "informatica",
+      currentPage: 0,
+      totalPages: 0,
+      targetCount: request.resultLimit,
+      adsCollected: 0,
+      newAds: 0,
+      duplicates: 0,
+      errors: 0,
+      urls: [],
+      message: buildSearchUrls(request, 1).notice ?? null,
+    };
+    const refused: { error: OlxRefusedError | null } = { error: null };
+
+    logger.info("busca iniciada", id, request.query, selectedSlugs.join(",") || "informatica");
+
+    let page = 1;
+    let previousSignature = "";
+    let emptyStreak = 0;
+    let errorStreak = 0;
+
+    while (counters.collected < request.resultLimit) {
+      if (getRunStatus(id) !== "running") return;
+      const url = buildSearchUrls(request, page).urls[0];
+      if (!url) break;
+      progress.currentCategory = "informatica";
+      progress.currentPage = page;
+      progress.urls = [...progress.urls, url].slice(-20);
+
+      let listingEnded = false;
+      try {
+        const html = await this.client.get(url);
+        const parsed = this.parser.parse(html);
+        if (parsed.warning) progress.message = parsed.warning;
+        counters.rawAds += parsed.ads.length;
+        const signature = parsed.ads.map((ad) => ad.externalId).join("|");
+        if (parsed.ads.length === 0) emptyStreak += 1;
+        else emptyStreak = 0;
+        if ((signature && signature === previousSignature) || emptyStreak >= 2) {
+          listingEnded = true;
+        } else {
+          previousSignature = signature;
+          errorStreak = 0;
+          const pageUnique = dedupeByExternalId(parsed.ads);
+          counters.duplicates += pageUnique.duplicates;
+          for (const ad of pageUnique.unique) {
+            if (seen.has(ad.externalId)) {
+              counters.duplicates += 1;
+              continue;
+            }
+            seen.add(ad.externalId);
+            counters.uniqueAds += 1;
+            if (counters.collected >= request.resultLimit) break;
+            this.keepAd(id, ad, request, selectedSlugs, location?.state ?? null, counters);
+          }
+        }
+      } catch (error) {
+        if (error instanceof OlxRefusedError) {
+          refused.error = error;
+          listingEnded = true;
+        } else {
+          counters.errors += 1;
+          errorStreak += 1;
+          progress.message = error instanceof Error ? error.message : "Erro ao ler uma página.";
+          logger.error(progress.message);
+          if (errorStreak >= 3) listingEnded = true;
+        }
+      }
+
+      counters.pagesCompleted += 1;
+      this.publish(id, progress, counters);
+      if (listingEnded || counters.collected >= request.resultLimit) break;
+      page += 1;
+      await delay(this.policy.requestDelayMs);
+    }
+
+    if (getRunStatus(id) !== "running") return;
+    if (refused.error) {
+      finishRun(id, "failed", null, refused.error.message);
+      return;
+    }
+
+    const metrics: RunMetrics = {
+      durationMs: Date.now() - started,
+      pagesRequested: counters.pagesCompleted,
+      pagesCompleted: counters.pagesCompleted,
+      rawAds: counters.rawAds,
+      duplicates: counters.duplicates,
+      uniqueAds: counters.uniqueAds,
+      afterFilters: counters.collected,
+      newAds: counters.newAds,
+      highScore: counters.highScore,
+    };
+    const message = counters.collected === 0 ? progress.message : null;
+    finishRun(id, "finished", metrics, message);
+    logger.info("busca finalizada", id, `${metrics.durationMs}ms`, metrics.afterFilters);
+  }
+
+  private keepAd(
+    runId: number,
+    ad: ParsedAd,
+    request: SearchRequest,
+    selectedSlugs: string[],
+    fallbackState: string | null,
+    counters: Counters,
+  ): void {
+    if (!matchesSelectedCategories(ad.url, selectedSlugs)) return;
+
+    const subcategory = subcategoryFromAdUrl(ad.url);
+    const text = `${ad.title}\n${ad.rawText ?? ""}`;
+    const decision = decideLocalFilters(text, request.filters);
+    if (!decision.keep) return;
+
+    const score = calculateOpportunityScore({
+      title: ad.title,
+      ...(ad.rawText ? { rawText: ad.rawText } : {}),
+      price: ad.price,
+      ...(subcategory ? { subcategory } : {}),
+      publishedAt: ad.publishedAt,
+      desiredKeywords: request.filters.keywords,
+      excludedKeywords: request.filters.exclusionMode === "penalize" ? decision.matchedExcludedKeywords : [],
+    });
+    if (score.total < request.filters.minimumScore) return;
+
+    const saved = upsertAdvertisement({
+      externalId: ad.externalId,
+      title: ad.title,
+      price: ad.price,
+      url: ad.url,
+      imageUrl: ad.imageUrl,
+      category: "informatica",
+      ...(subcategory ? { subcategory } : {}),
+      ...(ad.city ? { city: ad.city } : {}),
+      ...(ad.neighbourhood ? { neighbourhood: ad.neighbourhood } : {}),
+      ...(ad.state || fallbackState ? { state: ad.state || fallbackState || undefined } : {}),
+      ...(ad.advertiserType ? { advertiserType: ad.advertiserType } : {}),
+      publishedAt: ad.publishedAt,
+      ...(ad.rawText ? { rawText: ad.rawText } : {}),
+      score: score.total,
+      scoreBreakdown: score,
+      tags: buildTags(ad.title, ad.rawText),
+      matchedKeywords: decision.matchedKeywords,
+      matchedRequiredKeywords: decision.matchedRequiredKeywords,
+      matchedExcludedKeywords: decision.matchedExcludedKeywords,
+    });
+    linkRunAd(runId, saved.id, saved.isNew, score.total);
+    counters.collected += 1;
+    if (saved.isNew) counters.newAds += 1;
+    if (score.total >= 80) counters.highScore += 1;
+  }
+
+  private publish(id: number, progress: SearchProgress, counters: Counters): void {
+    progress.currentPage = counters.pagesCompleted;
+    progress.adsCollected = counters.collected;
+    progress.newAds = counters.newAds;
+    progress.duplicates = counters.duplicates;
+    progress.errors = counters.errors;
+    updateRunProgress(id, progress);
+  }
+}
+
+export const searchService = new SearchService();

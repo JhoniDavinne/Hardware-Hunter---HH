@@ -1,0 +1,249 @@
+import cors from "cors";
+import express, { type NextFunction, type Request, type Response } from "express";
+import { ZodError } from "zod";
+import { OLX_BENEFITS } from "../olx/config/params";
+import { OLX_CATEGORIES } from "../olx/config/categories";
+import { OLX_LOCATIONS } from "../olx/config/locations";
+import { buildSearchUrls } from "../olx/url-builder/buildSearchUrls";
+import { clearHistory, dashboardStats, getAdvertisement, listAdvertisements, removeFavorite, setFavorite } from "../repositories/advertisements";
+import {
+  createSavedSearch,
+  deleteSavedSearch,
+  getSavedSearch,
+  listSavedSearches,
+  updateSavedSearch,
+} from "../repositories/savedSearches";
+import { cancelRun, getRun } from "../repositories/searchRuns";
+import { searchService } from "../services/searchService";
+import { savedSearchSchema, searchRequestSchema } from "./schema";
+
+export function createApp(): express.Express {
+  const app = express();
+  app.use(cors());
+  app.use(express.json({ limit: "1mb" }));
+
+  app.get("/api/health", (_req, res) => {
+    res.json({ ok: true });
+  });
+
+  app.get("/api/categories", (_req, res) => {
+    res.json(OLX_CATEGORIES.map(({ id, slug, label }) => ({ id, slug, label })));
+  });
+
+  app.get("/api/locations", (_req, res) => {
+    res.json(OLX_LOCATIONS);
+  });
+
+  app.get("/api/benefits", (_req, res) => {
+    res.json(OLX_BENEFITS);
+  });
+
+  app.get("/api/dashboard", (_req, res) => {
+    res.json(dashboardStats());
+  });
+
+  app.post("/api/url-preview", (req, res) => {
+    const parsed = searchRequestSchema.safeParse(req.body);
+    if (!parsed.success) return invalid(res, parsed.error);
+    try {
+      res.json(buildSearchUrls(parsed.data, 1));
+    } catch (error) {
+      res.status(400).json({ error: error instanceof Error ? error.message : "Pedido inválido." });
+    }
+  });
+
+  app.post("/api/search", (req, res) => {
+    const parsed = searchRequestSchema.safeParse(req.body);
+    if (!parsed.success) return invalid(res, parsed.error);
+    try {
+      res.status(202).json(searchService.start(parsed.data));
+    } catch (error) {
+      res.status(400).json({ error: error instanceof Error ? error.message : "Pedido inválido." });
+    }
+  });
+
+  app.get("/api/search/:id", (req, res) => {
+    const id = numberParam(req.params.id);
+    const found = id == null ? undefined : getRun(id);
+    if (!found) {
+      res.status(404).json({ error: "Busca não encontrada." });
+      return;
+    }
+    const highScore = found.advertisements.filter((ad) => ad.score >= 80).length;
+    const newCount = found.advertisements.filter((ad) => ad.seenStatus === "new").length;
+    res.json({
+      ...found,
+      summary: {
+        found: found.advertisements.length,
+        newCount,
+        known: found.advertisements.length - newCount,
+        highScore,
+      },
+    });
+  });
+
+  app.post("/api/search/:id/cancel", (req, res) => {
+    const id = numberParam(req.params.id);
+    if (id == null || !cancelRun(id)) {
+      res.status(404).json({ error: "Busca não encontrada ou já encerrada." });
+      return;
+    }
+    res.json({ ok: true });
+  });
+
+  app.delete("/api/history", (_req, res) => {
+    res.json({ removed: clearHistory() });
+  });
+
+  app.get("/api/advertisements", (req, res) => {
+    const favorite = req.query.favorite === "true";
+    const limit = Math.min(500, Math.max(1, Number(req.query.limit ?? 100) || 100));
+    res.json(listAdvertisements({ favorite, limit }));
+  });
+
+  app.get("/api/advertisements/:id", (req, res) => {
+    const id = numberParam(req.params.id);
+    const ad = id == null ? undefined : getAdvertisement(id);
+    if (!ad) {
+      res.status(404).json({ error: "Anúncio não encontrado." });
+      return;
+    }
+    res.json(ad);
+  });
+
+  app.post("/api/advertisements/:id/favorite", (req, res) => {
+    const id = numberParam(req.params.id);
+    if (id == null || !getAdvertisement(id)) {
+      res.status(404).json({ error: "Anúncio não encontrado." });
+      return;
+    }
+    const notes = typeof req.body?.notes === "string" ? req.body.notes.slice(0, 500) : undefined;
+    setFavorite(id, notes);
+    res.json(getAdvertisement(id));
+  });
+
+  app.delete("/api/advertisements/:id/favorite", (req, res) => {
+    const id = numberParam(req.params.id);
+    if (id == null) {
+      res.status(404).json({ error: "Anúncio não encontrado." });
+      return;
+    }
+    removeFavorite(id);
+    res.status(204).end();
+  });
+
+  app.get("/api/saved-searches", (_req, res) => {
+    res.json(listSavedSearches());
+  });
+
+  app.post("/api/saved-searches", (req, res) => {
+    const parsed = savedSearchSchema.safeParse(req.body);
+    if (!parsed.success) return invalid(res, parsed.error);
+    res.status(201).json(createSavedSearch(parsed.data.name, parsed.data.request));
+  });
+
+  app.put("/api/saved-searches/:id", (req, res) => {
+    const id = numberParam(req.params.id);
+    const parsed = savedSearchSchema.safeParse(req.body);
+    if (id == null) {
+      res.status(404).json({ error: "Pesquisa não encontrada." });
+      return;
+    }
+    if (!parsed.success) return invalid(res, parsed.error);
+    const updated = updateSavedSearch(id, parsed.data.name, parsed.data.request);
+    if (!updated) {
+      res.status(404).json({ error: "Pesquisa não encontrada." });
+      return;
+    }
+    res.json(updated);
+  });
+
+  app.delete("/api/saved-searches/:id", (req, res) => {
+    const id = numberParam(req.params.id);
+    if (id == null || !deleteSavedSearch(id)) {
+      res.status(404).json({ error: "Pesquisa não encontrada." });
+      return;
+    }
+    res.status(204).end();
+  });
+
+  app.post("/api/saved-searches/:id/run", (req, res) => {
+    const id = numberParam(req.params.id);
+    const saved = id == null ? undefined : getSavedSearch(id);
+    if (!saved) {
+      res.status(404).json({ error: "Pesquisa não encontrada." });
+      return;
+    }
+    res.status(202).json(searchService.start(saved.request, saved.id));
+  });
+
+  app.use((error: unknown, _req: Request, res: Response, _next: NextFunction) => {
+    const message = error instanceof Error ? error.message : "Erro interno.";
+    res.status(500).json({ error: message });
+  });
+
+  return app;
+}
+
+function numberParam(value: string | string[] | undefined): number | null {
+  const raw = Array.isArray(value) ? value[0] : value;
+  const parsed = Number(raw);
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : null;
+}
+
+function invalid(res: Response, error: ZodError): void {
+  const details = [...new Set(error.issues.map(describeIssue))];
+  res.status(400).json({ error: details.join(" "), details });
+}
+
+const FIELD_LABELS: Record<string, string> = {
+  query: "Termo de busca",
+  categories: "Categorias",
+  location: "Local",
+  "olxFilters.benefit": "Benefício",
+  "olxFilters.benefits": "Benefícios",
+  "olxFilters.advertiser": "Tipo de anunciante",
+  "olxFilters.sort": "Ordenação da OLX",
+  "olxFilters.minPrice": "Preço mínimo",
+  "olxFilters.maxPrice": "Preço máximo",
+  resultLimit: "Limite de resultados",
+  "filters.keywords": "Palavras desejadas",
+  "filters.requiredKeywords": "Palavras obrigatórias",
+  "filters.requiredMode": "Modo das palavras obrigatórias",
+  "filters.excludedKeywords": "Palavras para excluir",
+  "filters.exclusionMode": "Modo de exclusão",
+  "filters.minimumScore": "Score mínimo",
+  name: "Nome da pesquisa",
+  request: "Pesquisa salva",
+};
+
+function describeIssue(issue: ZodError["issues"][number]): string {
+  const label = fieldLabel(issue.path);
+  if (issue.code === "too_big") {
+    if (issue.type === "array") return `${label} aceita no máximo ${issue.maximum} itens.`;
+    if (issue.type === "string") return `${label} pode ter no máximo ${issue.maximum} caracteres.`;
+    return `${label} não pode ser maior que ${issue.maximum}.`;
+  }
+  if (issue.code === "too_small") {
+    if (issue.type === "string" && issue.minimum === 1) return `${label} não pode ficar vazio.`;
+    if (issue.type === "array") return `${label} precisa de pelo menos ${issue.minimum} itens.`;
+    if (issue.type === "string") return `${label} precisa ter pelo menos ${issue.minimum} caracteres.`;
+    return `${label} não pode ser menor que ${issue.minimum}.`;
+  }
+  if (issue.code === "invalid_type") {
+    return issue.received === "undefined" ? `${label} é obrigatório.` : `${label} está em um formato inválido.`;
+  }
+  if (issue.code === "invalid_enum_value") return `${label} tem um valor que o Hardware Hunter não reconhece.`;
+  if (issue.code === "invalid_string") return `${label} está em um formato inválido.`;
+  return `${label} não passou na validação.`;
+}
+
+function fieldLabel(path: Array<string | number>): string {
+  const parts = path.filter((part) => typeof part !== "number").map(String);
+  while (parts.length > 0) {
+    const label = FIELD_LABELS[parts.join(".")];
+    if (label) return label;
+    parts.pop();
+  }
+  return "Campo";
+}

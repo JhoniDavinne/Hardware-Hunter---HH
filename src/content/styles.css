@@ -1,0 +1,58 @@
+.olx-hunter-hidden {
+  display: none !important;
+}
+
+.olx-hunter-badge {
+  box-sizing: border-box;
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: calc(100% - 16px);
+  max-width: 100%;
+  margin: 8px;
+  padding: 6px 8px;
+  border: 1px solid #d0d5dd;
+  border-radius: 6px;
+  background: #ffffff;
+  color: #1d2939;
+  font-family: "Segoe UI", Arial, sans-serif;
+  font-size: 12px;
+  line-height: 1.4;
+  cursor: help;
+}
+
+.olx-hunter-brand {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.olx-hunter-summary {
+  font-weight: 600;
+}
+
+.olx-hunter-reasons {
+  display: none;
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid #eaecf0;
+}
+
+.olx-hunter-badge:hover .olx-hunter-reasons,
+.olx-hunter-badge:focus-within .olx-hunter-reasons,
+.olx-hunter-badge.olx-hunter-open .olx-hunter-reasons {
+  display: block;
+}
+
+.olx-hunter-reason,
+.olx-hunter-reason-title,
+.olx-hunter-reason-label {
+  margin: 0;
+}
+
+.olx-hunter-reason-title {
+  font-weight: 700;
+}

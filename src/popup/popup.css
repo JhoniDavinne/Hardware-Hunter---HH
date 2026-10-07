@@ -1,0 +1,96 @@
+:root {
+  color: #1d2939;
+  background: #f8fafc;
+  font-family: "Segoe UI", Arial, sans-serif;
+}
+
+body {
+  width: 380px;
+  margin: 0;
+}
+
+.olx-hunter-popup {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 600px;
+  overflow: auto;
+  padding: 14px;
+}
+
+.olx-hunter-header h1 {
+  margin: 0 0 8px;
+  font-size: 18px;
+}
+
+.olx-hunter-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.olx-hunter-field textarea,
+.olx-hunter-field input,
+.olx-hunter-field select {
+  box-sizing: border-box;
+  width: 100%;
+  border: 1px solid #d0d5dd;
+  border-radius: 6px;
+  padding: 8px;
+  color: #1d2939;
+  background: #ffffff;
+  font: 13px/1.4 "Segoe UI", Arial, sans-serif;
+  font-weight: 400;
+}
+
+.olx-hunter-field textarea {
+  resize: vertical;
+}
+
+.olx-hunter-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.olx-hunter-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.olx-hunter-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.olx-hunter-actions button {
+  flex: 1;
+  border: 0;
+  border-radius: 6px;
+  padding: 8px 10px;
+  font: 600 13px/1.2 "Segoe UI", Arial, sans-serif;
+  cursor: pointer;
+}
+
+#save {
+  background: #1d2939;
+  color: #ffffff;
+}
+
+#reset {
+  background: #ffffff;
+  color: #1d2939;
+  border: 1px solid #d0d5dd;
+}
+
+.olx-hunter-status {
+  min-height: 1.2em;
+  margin: 0;
+  color: #475467;
+  font-size: 12px;
+}

@@ -1,0 +1,43 @@
+import type {
+  Advertisement,
+  CategoryOption,
+  DashboardStats,
+  LocationOption,
+  SavedSearch,
+  SearchRequest,
+  SearchRunResponse,
+  UrlPreview,
+} from "@shared/types";
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(path, {
+    ...init,
+    headers: {
+      "content-type": "application/json",
+      ...(init?.headers ?? {}),
+    },
+  });
+  if (response.status === 204) return undefined as T;
+  const body = (await response.json().catch(() => ({}))) as { error?: string };
+  if (!response.ok) throw new Error(body.error ?? `Erro ${response.status}`);
+  return body as T;
+}
+
+export const api = {
+  categories: () => request<CategoryOption[]>("/api/categories"),
+  locations: () => request<LocationOption[]>("/api/locations"),
+  dashboard: () => request<DashboardStats>("/api/dashboard"),
+  preview: (body: SearchRequest) => request<UrlPreview>("/api/url-preview", { method: "POST", body: JSON.stringify(body) }),
+  search: (body: SearchRequest) => request<{ id: number; preview: UrlPreview }>("/api/search", { method: "POST", body: JSON.stringify(body) }),
+  run: (id: number) => request<SearchRunResponse>(`/api/search/${id}`),
+  cancel: (id: number) => request<{ ok: boolean }>(`/api/search/${id}/cancel`, { method: "POST" }),
+  advertisements: (favorite = false) => request<Advertisement[]>(`/api/advertisements?favorite=${favorite}&limit=200`),
+  clearHistory: () => request<{ removed: number }>("/api/history", { method: "DELETE" }),
+  favorite: (id: number) => request<Advertisement>(`/api/advertisements/${id}/favorite`, { method: "POST", body: "{}" }),
+  unfavorite: (id: number) => request<void>(`/api/advertisements/${id}/favorite`, { method: "DELETE" }),
+  saved: () => request<SavedSearch[]>("/api/saved-searches"),
+  createSaved: (name: string, search: SearchRequest) =>
+    request<SavedSearch>("/api/saved-searches", { method: "POST", body: JSON.stringify({ name, request: search }) }),
+  deleteSaved: (id: number) => request<void>(`/api/saved-searches/${id}`, { method: "DELETE" }),
+  runSaved: (id: number) => request<{ id: number; preview: UrlPreview }>(`/api/saved-searches/${id}/run`, { method: "POST" }),
+};

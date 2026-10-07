@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>OLX Hardware Hunter</title>
+    <link rel="stylesheet" href="./popup.css" />
+  </head>
+  <body>
+    <form id="settings-form" class="olx-hunter-popup">
+      <header class="olx-hunter-header">
+        <h1>OLX Hardware Hunter</h1>
+        <label class="olx-hunter-check">
+          <input id="enabled" type="checkbox" />
+          Ativar extensão
+        </label>
+      </header>
+
+      <label class="olx-hunter-field">
+        Preset
+        <select id="preset"></select>
+      </label>
+
+      <label class="olx-hunter-field">
+        Palavras desejadas
+        <textarea id="desired" rows="6" spellcheck="true"></textarea>
+      </label>
+
+      <label class="olx-hunter-field">
+        Palavras de oportunidade/defeito
+        <textarea id="opportunity" rows="6" spellcheck="true"></textarea>
+      </label>
+
+      <label class="olx-hunter-field">
+        Palavras proibidas
+        <textarea id="forbidden" rows="5" spellcheck="true"></textarea>
+      </label>
+
+      <div class="olx-hunter-grid">
+        <label class="olx-hunter-field">
+          Preço mínimo
+          <input id="min-price" type="text" inputmode="decimal" />
+        </label>
+        <label class="olx-hunter-field">
+          Preço máximo
+          <input id="max-price" type="text" inputmode="decimal" />
+        </label>
+        <label class="olx-hunter-field">
+          Score mínimo
+          <input id="min-score" type="text" inputmode="numeric" />
+        </label>
+      </div>
+
+      <label class="olx-hunter-check">
+        <input id="hide-irrelevant" type="checkbox" />
+        Ocultar anúncios irrelevantes
+      </label>
+      <label class="olx-hunter-check">
+        <input id="show-score" type="checkbox" />
+        Exibir score nos cards
+      </label>
+      <label class="olx-hunter-check">
+        <input id="show-reasons" type="checkbox" />
+        Mostrar motivos do score
+      </label>
+
+      <div class="olx-hunter-actions">
+        <button id="save" type="submit">Salvar</button>
+        <button id="reset" type="button">Restaurar padrões</button>
+      </div>
+      <p id="status" class="olx-hunter-status" role="status"></p>
+    </form>
+    <script type="module" src="./popup.ts"></script>
+  </body>
+</html>

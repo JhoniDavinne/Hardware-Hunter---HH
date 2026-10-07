@@ -1,0 +1,26 @@
+{
+  "name": "olx-hardware-hunter",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "icons": "node scripts/generate-icons.mjs",
+    "dev:web": "npm --prefix hardware-hunter run dev",
+    "test:web": "npm --prefix hardware-hunter run test",
+    "typecheck:web": "npm --prefix hardware-hunter run typecheck",
+    "lint:web": "npm --prefix hardware-hunter run lint",
+    "build:web": "npm --prefix hardware-hunter run build"
+  },
+  "devDependencies": {
+    "@crxjs/vite-plugin": "2.0.0-beta.31",
+    "@types/chrome": "0.0.326",
+    "@types/node": "22.15.21",
+    "typescript": "5.8.3",
+    "vite": "5.4.19",
+    "vitest": "2.1.9"
+  }
+}

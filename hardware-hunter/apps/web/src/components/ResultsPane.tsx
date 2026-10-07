@@ -1,0 +1,219 @@
+import { useVirtualizer } from "@tanstack/react-virtual";
+import type { Advertisement } from "@shared/types";
+import { Grid2X2, List, Rows3, Search, SlidersHorizontal, Star, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { cn } from "../lib/cn";
+import { blockNonDigits, displayNumber, numberOrZero } from "../lib/digits";
+import { compareAds, type LocalSort } from "../lib/sortAds";
+import { AdCard } from "./AdCard";
+
+type ViewMode = "grid" | "list" | "compact";
+
+interface ResultsPaneProps {
+  ads: Advertisement[];
+  onFavorite: (ad: Advertisement) => void;
+}
+
+export function ResultsPane({ ads, onFavorite }: ResultsPaneProps) {
+  const parentRef = useRef<HTMLDivElement>(null);
+  const [view, setView] = useState<ViewMode>("grid");
+  const [sort, setSort] = useState<LocalSort>("score");
+  const [text, setText] = useState("");
+  const [minScore, setMinScore] = useState(0);
+  const [onlyNew, setOnlyNew] = useState(false);
+  const [onlyFavorite, setOnlyFavorite] = useState(false);
+  const [activeTag, setActiveTag] = useState("");
+  const [columns, setColumns] = useState(5);
+
+  useEffect(() => {
+    const element = parentRef.current;
+    if (!element) return;
+
+    const update = (): void => {
+      const width = element.clientWidth;
+      setColumns(width < 460 ? 2 : width < 720 ? 3 : width < 980 ? 4 : width < 1240 ? 5 : 6);
+    };
+
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [ads.length, view]);
+
+  const tags = useMemo(() => [...new Set(ads.flatMap((ad) => ad.tags))].sort(), [ads]);
+  const visible = useMemo(() => {
+    const query = text.trim().toLocaleLowerCase("pt-BR");
+    const filtered = ads.filter((ad) => {
+      if (ad.score < minScore) return false;
+      if (onlyNew && ad.seenStatus !== "new") return false;
+      if (onlyFavorite && !ad.favorite) return false;
+      if (activeTag && !ad.tags.includes(activeTag)) return false;
+      if (query && !`${ad.title} ${ad.city ?? ""} ${ad.neighbourhood ?? ""} ${ad.state ?? ""}`.toLocaleLowerCase("pt-BR").includes(query)) return false;
+      return true;
+    });
+    return [...filtered].sort((left, right) => compareAds(left, right, sort));
+  }, [ads, minScore, onlyNew, onlyFavorite, activeTag, text, sort]);
+
+  const rowSize = view === "grid" ? Math.max(1, columns) : 1;
+  const rows = useMemo(() => {
+    const grouped: Advertisement[][] = [];
+    for (let index = 0; index < visible.length; index += rowSize) {
+      grouped.push(visible.slice(index, index + rowSize));
+    }
+    return grouped;
+  }, [visible, rowSize]);
+
+  const estimate = view === "compact" ? 76 : view === "list" ? 148 : 380;
+  const virtualizer = useVirtualizer({
+    count: rows.length,
+    getScrollElement: () => parentRef.current,
+    estimateSize: () => estimate,
+    overscan: 4,
+    measureElement:
+      typeof window !== "undefined" && "ResizeObserver" in window
+        ? (element) => element.getBoundingClientRect().height
+        : undefined,
+  });
+
+  useEffect(() => {
+    virtualizer.measure();
+  }, [view, rowSize, virtualizer]);
+
+  useEffect(() => {
+    parentRef.current?.scrollTo({ top: 0 });
+  }, [sort]);
+
+  return (
+    <section className="flex min-h-0 min-w-0 flex-1 flex-col gap-2">
+      <div className="flex min-w-0 flex-wrap items-center gap-1.5 rounded-md border border-[var(--hh-border)] bg-[var(--hh-surface)] p-1.5">
+        <label className="relative min-w-40 flex-1 sm:max-w-56">
+          <Search className="pointer-events-none absolute top-1/2 left-2 -translate-y-1/2 text-[var(--hh-muted)]" size={13} />
+          <input className="control w-full pl-7!" aria-label="Filtrar por palavra" placeholder="Filtrar resultados…" value={text} onChange={(event) => setText(event.target.value)} />
+          {text && (
+            <button type="button" className="absolute top-1/2 right-1 grid size-6 -translate-y-1/2 place-items-center text-[var(--hh-muted)]" aria-label="Limpar filtro" onClick={() => setText("")}>
+              <X size={12} />
+            </button>
+          )}
+        </label>
+        <label>
+          <span className="sr-only">Ordenação local</span>
+          <select className="control" value={sort} onChange={(event) => setSort(event.target.value as LocalSort)}>
+            <option value="score">Maior score</option>
+            <option value="recent">Mais recente</option>
+            <option value="price_asc">Menor preço</option>
+            <option value="price_desc">Maior preço</option>
+            <option value="newest">Mais novo no Hardware Hunter</option>
+            <option value="oldest">Mais antigo</option>
+          </select>
+        </label>
+        <label className="relative">
+          <span className="pointer-events-none absolute top-1/2 left-2 -translate-y-1/2 text-[10px] text-[var(--hh-muted)]">Score</span>
+          <input
+            className="control w-20 pl-9!"
+            aria-label="Score mínimo"
+            inputMode="numeric"
+            pattern="[0-9]*"
+            value={displayNumber(minScore)}
+            onKeyDown={blockNonDigits}
+            onChange={(event) => setMinScore(numberOrZero(event.target.value))}
+          />
+        </label>
+        <label className={cn("hh-button cursor-pointer", onlyNew && "border-amber-500/50 bg-amber-500/10 text-amber-700 dark:text-amber-300")}>
+          <input type="checkbox" checked={onlyNew} onChange={(event) => setOnlyNew(event.target.checked)} />
+          Novos
+        </label>
+        <label className={cn("hh-button cursor-pointer", onlyFavorite && "border-amber-500/50 bg-amber-500/10 text-amber-700 dark:text-amber-300")}>
+          <input type="checkbox" checked={onlyFavorite} onChange={(event) => setOnlyFavorite(event.target.checked)} />
+          <Star size={12} /> Favoritos
+        </label>
+        <div className="ml-auto flex shrink-0 rounded-md border border-[var(--hh-border)] bg-[var(--hh-bg)] p-0.5">
+          {([
+            ["grid", "Grade", Grid2X2],
+            ["list", "Lista", List],
+            ["compact", "Compacto", Rows3],
+          ] as const).map(([mode, label, Icon]) => (
+            <button
+              key={mode}
+              type="button"
+              className={cn("grid size-7 place-items-center rounded text-[var(--hh-muted)] hover:text-[var(--hh-text)]", view === mode && "bg-[var(--hh-elevated)] text-[var(--hh-text)]")}
+              title={label}
+              aria-label={`Visualização em ${label.toLocaleLowerCase("pt-BR")}`}
+              aria-pressed={view === mode}
+              onClick={() => setView(mode)}
+            >
+              <Icon size={13} />
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="flex min-w-0 shrink-0 items-center gap-1 overflow-x-auto pb-0.5">
+        <SlidersHorizontal className="mr-1 shrink-0 text-[var(--hh-muted)]" size={20} />
+        <button
+          type="button"
+          className={tagButtonClass(activeTag === "")}
+          onClick={() => setActiveTag("")}
+        >
+          Todas as tags
+        </button>
+        {tags.map((tag) => (
+          <button
+            key={tag}
+            type="button"
+            className={tagButtonClass(activeTag === tag)}
+            onClick={() => setActiveTag(tag)}
+          >
+            {tag}
+          </button>
+        ))}
+      </div>
+
+      <p className="shrink-0 text-[10px] text-[var(--hh-muted)]">{visible.length} de {ads.length} anúncios visíveis</p>
+
+      {visible.length === 0 ? (
+        <div className="grid min-h-48 flex-1 place-items-center rounded-lg border border-dashed border-[var(--hh-border)]">
+          <div className="text-center">
+            <Search className="mx-auto mb-2 text-[var(--hh-muted)]" size={20} strokeWidth={1.5} />
+            <p className="text-xs font-medium">Nenhum anúncio encontrado</p>
+            <p className="mt-1 text-[10px] text-[var(--hh-muted)]">Ajuste os filtros locais para ampliar os resultados.</p>
+          </div>
+        </div>
+      ) : (
+        <div
+          ref={parentRef}
+          className="results-scroll min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto pr-1"
+        >
+          <div className="relative w-full" style={{ height: `${virtualizer.getTotalSize()}px` }}>
+            {virtualizer.getVirtualItems().map((item) => (
+              <div
+                key={item.key}
+                data-index={item.index}
+                ref={virtualizer.measureElement}
+                className="absolute top-0 left-0 w-full pb-3"
+                style={{ transform: `translateY(${item.start}px)` }}
+              >
+                <div
+                  className="grid gap-2"
+                  style={{ gridTemplateColumns: `repeat(${rowSize}, minmax(0, 1fr))` }}
+                >
+                  {(rows[item.index] ?? []).map((ad) => (
+                    <AdCard key={ad.externalId} ad={ad} mode={view} onFavorite={onFavorite} />
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function tagButtonClass(active: boolean): string {
+  return cn(
+    "shrink-0 rounded border px-2 py-1 text-[11px] leading-4 transition-colors",
+    active
+      ? "border-amber-500 bg-amber-500 text-slate-950"
+      : "border-[var(--hh-border)] bg-[var(--hh-surface)] text-[var(--hh-muted)] hover:text-[var(--hh-text)]",
+  );
+}
