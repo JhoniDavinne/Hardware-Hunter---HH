@@ -3,7 +3,8 @@ import type { Advertisement } from "@shared/types";
 import { Grid2X2, List, Rows3, Search, SlidersHorizontal, Star, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "../lib/cn";
-import { blockNonDigits, displayNumber, numberOrZero } from "../lib/digits";
+import { blockNonDigits, displayNumber, numberOrNull, numberOrZero } from "../lib/digits";
+import { matchesPriceRange } from "../lib/filterPrice";
 import { compareAds, type LocalSort } from "../lib/sortAds";
 import { AdCard } from "./AdCard";
 
@@ -20,6 +21,8 @@ export function ResultsPane({ ads, onFavorite }: ResultsPaneProps) {
   const [sort, setSort] = useState<LocalSort>("score");
   const [text, setText] = useState("");
   const [minScore, setMinScore] = useState(0);
+  const [minPrice, setMinPrice] = useState<number | null>(null);
+  const [maxPrice, setMaxPrice] = useState<number | null>(null);
   const [onlyNew, setOnlyNew] = useState(false);
   const [onlyFavorite, setOnlyFavorite] = useState(false);
   const [activeTag, setActiveTag] = useState("");
@@ -45,6 +48,7 @@ export function ResultsPane({ ads, onFavorite }: ResultsPaneProps) {
     const query = text.trim().toLocaleLowerCase("pt-BR");
     const filtered = ads.filter((ad) => {
       if (ad.score < minScore) return false;
+      if (!matchesPriceRange(ad.price, minPrice, maxPrice)) return false;
       if (onlyNew && ad.seenStatus !== "new") return false;
       if (onlyFavorite && !ad.favorite) return false;
       if (activeTag && !ad.tags.includes(activeTag)) return false;
@@ -52,7 +56,7 @@ export function ResultsPane({ ads, onFavorite }: ResultsPaneProps) {
       return true;
     });
     return [...filtered].sort((left, right) => compareAds(left, right, sort));
-  }, [ads, minScore, onlyNew, onlyFavorite, activeTag, text, sort]);
+  }, [ads, minScore, minPrice, maxPrice, onlyNew, onlyFavorite, activeTag, text, sort]);
 
   const rowSize = view === "grid" ? Math.max(1, columns) : 1;
   const rows = useMemo(() => {
@@ -116,6 +120,32 @@ export function ResultsPane({ ads, onFavorite }: ResultsPaneProps) {
             value={displayNumber(minScore)}
             onKeyDown={blockNonDigits}
             onChange={(event) => setMinScore(numberOrZero(event.target.value))}
+          />
+        </label>
+        <label className="relative">
+          <span className="pointer-events-none absolute top-1/2 left-2 -translate-y-1/2 text-[10px] text-[var(--hh-muted)]">R$</span>
+          <input
+            className="control w-24 pl-7!"
+            aria-label="Preço mínimo"
+            placeholder="Mín"
+            inputMode="numeric"
+            pattern="[0-9]*"
+            value={displayNumber(minPrice)}
+            onKeyDown={blockNonDigits}
+            onChange={(event) => setMinPrice(numberOrNull(event.target.value))}
+          />
+        </label>
+        <label className="relative">
+          <span className="pointer-events-none absolute top-1/2 left-2 -translate-y-1/2 text-[10px] text-[var(--hh-muted)]">R$</span>
+          <input
+            className="control w-24 pl-7!"
+            aria-label="Preço máximo"
+            placeholder="Máx"
+            inputMode="numeric"
+            pattern="[0-9]*"
+            value={displayNumber(maxPrice)}
+            onKeyDown={blockNonDigits}
+            onChange={(event) => setMaxPrice(numberOrNull(event.target.value))}
           />
         </label>
         <label className={cn("hh-button cursor-pointer", onlyNew && "border-amber-500/50 bg-amber-500/10 text-amber-700 dark:text-amber-300")}>

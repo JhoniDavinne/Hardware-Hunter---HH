@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { ResultsPane } from "./components/ResultsPane";
+import { SaveSearchDialog } from "./components/SaveSearchDialog";
 import { SavedSearches } from "./components/SavedSearches";
 import { SearchForm } from "./components/SearchForm";
 import { categoryOptions, defaultRequest } from "./defaults";
@@ -18,7 +19,7 @@ import { useResizable } from "./hooks/useResizable";
 import { api } from "./lib/api";
 import { cn } from "./lib/cn";
 import { blockNonDigits, displayNumber, numberOrZero } from "./lib/digits";
-import { formatDuration } from "./lib/format";
+import { formatCountdown, formatDuration } from "./lib/format";
 
 type ThemeMode = "light" | "dark" | "system";
 type Pane = "results" | "favorites" | "history";
@@ -29,12 +30,15 @@ export function App() {
   const [request, setRequest] = useState<SearchRequest>(defaultRequest);
   const [runId, setRunId] = useState<number | null>(readStoredRun);
   const [savedId, setSavedId] = useState<number | null>(null);
+  const [saveOpen, setSaveOpen] = useState(false);
   const [pane, setPane] = useState<Pane>("results");
   const [error, setError] = useState<string | null>(null);
   const [theme, setTheme] = useState<ThemeMode>(() => readTheme());
   const [menuLayout, setMenuLayout] = useState<MenuLayout>(() => readMenuLayout());
   const [menuOpen, setMenuOpen] = useState(() => readMenuOpen());
   const [refreshMs, setRefreshMs] = useState(0);
+  const [nextRefreshAt, setNextRefreshAt] = useState<number | null>(null);
+  const [now, setNow] = useState(() => Date.now());
   const [notifyScore, setNotifyScore] = useState(70);
   const [clearingHistory, setClearingHistory] = useState(false);
   const notifiedRun = useRef<number | null>(null);
@@ -94,17 +98,28 @@ export function App() {
     new Notification("Novo anúncio promissor encontrado", { body });
   }, [run.data, notifyScore]);
 
+  const refreshRunning = run.data?.run.status === "running";
+
   useEffect(() => {
-    if (!savedId || refreshMs === 0) return;
-    const timer = window.setInterval(() => {
-      if (run.data?.run.status === "running") return;
+    if (!savedId || refreshMs === 0 || refreshRunning) {
+      setNextRefreshAt(null);
+      return;
+    }
+    const due = Date.now() + refreshMs;
+    setNextRefreshAt(due);
+    setNow(Date.now());
+    const tick = window.setInterval(() => setNow(Date.now()), 1000);
+    const timer = window.setTimeout(() => {
       void api.runSaved(savedId).then((started) => {
         setRunId(started.id);
         setPane("results");
       });
     }, refreshMs);
-    return () => window.clearInterval(timer);
-  }, [savedId, refreshMs, run.data?.run.status]);
+    return () => {
+      window.clearInterval(tick);
+      window.clearTimeout(timer);
+    };
+  }, [savedId, refreshMs, refreshRunning]);
 
   const favorite = useMutation({
     mutationFn: async (ad: Advertisement) => {
@@ -130,13 +145,17 @@ export function App() {
     }
   }
 
-  async function saveCurrent(): Promise<void> {
-    const name = window.prompt("Nome da pesquisa", request.query || "Nova pesquisa");
-    if (!name) return;
-    const created = await api.createSaved(name, request);
-    setSavedId(created.id);
-    await queryClient.invalidateQueries({ queryKey: ["saved"] });
-    await queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+  async function confirmSave(choice: { kind: "overwrite"; id: number } | { kind: "create"; name: string }): Promise<void> {
+    setError(null);
+    try {
+      const stored = await storeSavedSearch(choice, saved.data ?? [], request);
+      setSavedId(stored.id);
+      setSaveOpen(false);
+      await queryClient.invalidateQueries({ queryKey: ["saved"] });
+      await queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Não foi possível salvar a pesquisa.");
+    }
   }
 
   function loadSaved(item: SavedSearch): void {
@@ -267,9 +286,18 @@ export function App() {
                 }}
               />
               <div className={cn("min-w-0 space-y-3 border-t border-[var(--hh-border)] pt-3 text-xs", !vertical && "lg:border-t-0 lg:border-l lg:pt-0 lg:pl-3")}>
-                <button type="button" className="hh-button w-full justify-center" onClick={() => void saveCurrent()}>
+                <button type="button" className="hh-button w-full justify-center" onClick={() => setSaveOpen(true)}>
                   Salvar pesquisa
                 </button>
+                {saveOpen && (
+                  <SaveSearchDialog
+                    items={saved.data ?? []}
+                    preferredId={savedId}
+                    suggestedName={request.query.trim() || "Nova pesquisa"}
+                    onSave={(choice) => void confirmSave(choice)}
+                    onCancel={() => setSaveOpen(false)}
+                  />
+                )}
                 <label className="block">
                   Atualização automática
                   <select className="field mt-1" value={refreshMs} onChange={(event) => setRefreshMs(Number(event.target.value))}>
@@ -279,6 +307,15 @@ export function App() {
                     <option value={1800000}>30 minutos</option>
                     <option value={3600000}>1 hora</option>
                   </select>
+                  {refreshMs > 0 && (
+                    <p className="mt-1 text-[10px] text-[var(--hh-muted)]" aria-live="polite">
+                      {savedId == null
+                        ? "Carregue uma pesquisa salva para agendar."
+                        : refreshRunning
+                          ? "Atualizando agora."
+                          : `Próxima atualização em ${formatCountdown(nextRefreshAt == null ? refreshMs : Math.max(0, nextRefreshAt - now))}`}
+                    </p>
+                  )}
                 </label>
                 <label className="block">
                   Notificar somente Score ≥
@@ -301,8 +338,9 @@ export function App() {
                 </button>
                 <SavedSearches
                   items={saved.data ?? []}
+                  activeId={savedId}
                   onRun={(item) => void executeSaved(item)}
-                  onLoad={loadSaved}
+                  onEdit={loadSaved}
                   onDelete={(id) => void api.deleteSaved(id).then(() => queryClient.invalidateQueries({ queryKey: ["saved"] }))}
                 />
               </div>
@@ -460,6 +498,19 @@ function menuAsideClass(open: boolean, vertical: boolean): string {
     return `${base} hh-sidebar max-h-[46vh] w-full border-b border-[var(--hh-border)] lg:max-h-none lg:min-h-0 lg:self-stretch lg:border-r lg:border-b-0`;
   }
   return `${base} w-full border-b border-[var(--hh-border)]`;
+}
+
+async function storeSavedSearch(
+  choice: { kind: "overwrite"; id: number } | { kind: "create"; name: string },
+  items: SavedSearch[],
+  request: SearchRequest,
+): Promise<SavedSearch> {
+  if (choice.kind === "overwrite") {
+    const existing = items.find((item) => item.id === choice.id);
+    if (!existing) throw new Error("Pesquisa salva não encontrada.");
+    return api.updateSaved(existing.id, existing.name, request);
+  }
+  return api.createSaved(choice.name, request);
 }
 
 function readStoredRun(): number | null {

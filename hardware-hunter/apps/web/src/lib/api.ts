@@ -38,6 +38,8 @@ export const api = {
   saved: () => request<SavedSearch[]>("/api/saved-searches"),
   createSaved: (name: string, search: SearchRequest) =>
     request<SavedSearch>("/api/saved-searches", { method: "POST", body: JSON.stringify({ name, request: search }) }),
+  updateSaved: (id: number, name: string, search: SearchRequest) =>
+    request<SavedSearch>(`/api/saved-searches/${id}`, { method: "PUT", body: JSON.stringify({ name, request: search }) }),
   deleteSaved: (id: number) => request<void>(`/api/saved-searches/${id}`, { method: "DELETE" }),
   runSaved: (id: number) => request<{ id: number; preview: UrlPreview }>(`/api/saved-searches/${id}/run`, { method: "POST" }),
 };
