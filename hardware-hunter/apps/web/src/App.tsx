@@ -6,7 +6,6 @@ import {
   ChevronUp,
   PanelLeft,
   PanelTop,
-  Search,
   SunMoon,
   Trash2,
 } from "lucide-react";
@@ -195,9 +194,7 @@ export function App() {
     <div className="flex h-screen flex-col overflow-hidden bg-[var(--hh-bg)] text-[var(--hh-text)]">
       <header className="flex h-10 shrink-0 items-center gap-2 border-b border-[var(--hh-border)] bg-[var(--hh-surface)] px-2">
         <div className="flex min-w-0 items-center gap-2">
-          <span className="grid size-6 shrink-0 place-items-center rounded-md bg-amber-500 text-slate-950">
-            <Search aria-hidden="true" size={13} strokeWidth={2.5} />
-          </span>
+          <img src="/icon.png" alt="" width={24} height={24} className="size-6 shrink-0" />
           <div className="min-w-0">
             <h1 className="truncate text-[13px] font-semibold leading-4">Hardware Hunter</h1>
             <p className="hidden truncate text-[10px] leading-3 text-[var(--hh-muted)] sm:block">Radar de hardware OLX</p>

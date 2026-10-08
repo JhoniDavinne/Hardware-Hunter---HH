@@ -20,8 +20,15 @@ body {
 }
 
 .olx-hunter-header h1 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   margin: 0 0 8px;
   font-size: 18px;
+}
+
+.olx-hunter-header h1 img {
+  border-radius: 6px;
 }
 
 .olx-hunter-field {
