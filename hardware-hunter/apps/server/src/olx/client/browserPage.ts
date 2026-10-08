@@ -4,6 +4,8 @@ import { logger } from "../../utils/logger";
 import { OlxRefusedError } from "./errors";
 
 const CHANNELS = ["chrome", "msedge"] as const;
+const USER_AGENT =
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
 let browserPromise: Promise<{ browser: Browser; context: BrowserContext }> | null = null;
 let queue: Promise<unknown> = Promise.resolve();
@@ -26,13 +28,19 @@ async function startBrowser(): Promise<{ browser: Browser; context: BrowserConte
   let lastError: unknown;
   for (const channel of CHANNELS) {
     try {
-      const browser = await chromium.launch({ channel, headless: false });
+      const browser = await chromium.launch({
+        channel,
+        headless: true,
+        ignoreDefaultArgs: ["--enable-automation"],
+        args: ["--disable-blink-features=AutomationControlled"],
+      });
       const context = await browser.newContext({
         locale: "pt-BR",
+        userAgent: USER_AGENT,
         viewport: { width: 1366, height: 900 },
       });
       context.setDefaultNavigationTimeout(30_000);
-      logger.info("listagem aberta no navegador local", channel);
+      logger.info("listagem lida no navegador local sem abrir janela", channel);
       return { browser, context };
     } catch (error) {
       lastError = error;
