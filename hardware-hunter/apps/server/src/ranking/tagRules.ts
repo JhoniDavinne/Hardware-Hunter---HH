@@ -3,6 +3,15 @@ export interface TagRule {
   keywords: string[];
 }
 
+export function tagFromInput(value: string): TagRule | null {
+  const words = value.trim().replace(/\s+/g, " ");
+  if (!words || words.length > 40) return null;
+  return {
+    tag: words.toLocaleUpperCase("pt-BR").replace(/\s+/g, "-"),
+    keywords: [words.toLocaleLowerCase("pt-BR")],
+  };
+}
+
 export const TAG_RULES: TagRule[] = [
   { tag: "PLACA-MAE", keywords: ["placa mae", "motherboard"] },
   { tag: "B550", keywords: ["b550"] },

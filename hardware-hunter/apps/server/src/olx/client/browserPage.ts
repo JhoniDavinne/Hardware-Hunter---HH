@@ -7,7 +7,8 @@ const CHANNELS = ["chrome", "msedge"] as const;
 const USER_AGENT =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
-let browserPromise: Promise<{ browser: Browser; context: BrowserContext }> | null = null;
+let activeBrowser: Browser | null = null;
+let launchTask: Promise<Browser> | null = null;
 let queue: Promise<unknown> = Promise.resolve();
 
 export function readPageInBrowser(url: string): Promise<string> {
@@ -19,42 +20,77 @@ export function readPageInBrowser(url: string): Promise<string> {
   return job;
 }
 
-async function session(): Promise<{ browser: Browser; context: BrowserContext }> {
-  if (!browserPromise) browserPromise = startBrowser();
-  return browserPromise;
+async function browser(): Promise<Browser> {
+  if (activeBrowser?.isConnected()) return activeBrowser;
+  activeBrowser = null;
+  if (!launchTask) {
+    launchTask = startBrowser()
+      .then((launched) => {
+        activeBrowser = launched;
+        launched.on("disconnected", () => {
+          if (activeBrowser === launched) activeBrowser = null;
+        });
+        return launched;
+      })
+      .finally(() => {
+        launchTask = null;
+      });
+  }
+  return launchTask;
 }
 
-async function startBrowser(): Promise<{ browser: Browser; context: BrowserContext }> {
+async function startBrowser(): Promise<Browser> {
   let lastError: unknown;
   for (const channel of CHANNELS) {
     try {
-      const browser = await chromium.launch({
+      const launched = await chromium.launch({
         channel,
         headless: true,
         ignoreDefaultArgs: ["--enable-automation"],
         args: ["--disable-blink-features=AutomationControlled"],
       });
-      const context = await browser.newContext({
-        locale: "pt-BR",
-        userAgent: USER_AGENT,
-        viewport: { width: 1366, height: 900 },
-      });
-      context.setDefaultNavigationTimeout(30_000);
       logger.info("listagem lida no navegador local sem abrir janela", channel);
-      return { browser, context };
+      return launched;
     } catch (error) {
       lastError = error;
       logger.warn("navegador indisponível", channel, error instanceof Error ? error.message : error);
     }
   }
-  browserPromise = null;
   throw lastError instanceof Error ? lastError : new Error("Chrome ou Edge não encontrado.");
 }
 
-async function openListing(url: string): Promise<string> {
-  const { context } = await session();
-  const page = await context.newPage();
+async function anonymousContext(attempt = 0): Promise<BrowserContext> {
+  const current = await browser();
   try {
+    const context = await current.newContext({
+      locale: "pt-BR",
+      userAgent: USER_AGENT,
+      viewport: { width: 1366, height: 900 },
+    });
+    context.setDefaultNavigationTimeout(30_000);
+    const cookies = await context.cookies();
+    if (cookies.length > 0) throw new Error("contexto anônimo iniciou com cookies");
+    return context;
+  } catch (error) {
+    if (attempt < 1 && browserWasClosed(error)) {
+      if (activeBrowser === current) activeBrowser = null;
+      await current.close().catch(() => undefined);
+      return anonymousContext(attempt + 1);
+    }
+    throw error;
+  }
+}
+
+function browserWasClosed(error: unknown): boolean {
+  return error instanceof Error && error.message.toLowerCase().includes("has been closed");
+}
+
+async function openListing(url: string, attempt = 0): Promise<string> {
+  const context = await anonymousContext();
+  try {
+    const page = await context.newPage();
+    const client = await context.newCDPSession(page);
+    await client.send("Network.setCacheDisabled", { cacheDisabled: true });
     await delay(700 + Math.floor(Math.random() * 800));
     const response = await page.goto(url, { waitUntil: "domcontentloaded" });
     const status = response?.status() ?? 0;
@@ -66,8 +102,17 @@ async function openListing(url: string): Promise<string> {
     const title = await page.title();
     if (isChallenge(title, html)) throw new OlxRefusedError();
     return html;
+  } catch (error) {
+    await context.close().catch(() => undefined);
+    if (attempt < 1 && browserWasClosed(error)) {
+      const stale = activeBrowser;
+      activeBrowser = null;
+      await stale?.close().catch(() => undefined);
+      return openListing(url, attempt + 1);
+    }
+    throw error;
   } finally {
-    await page.close().catch(() => undefined);
+    await context.close().catch(() => undefined);
   }
 }
 

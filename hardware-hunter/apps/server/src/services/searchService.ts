@@ -11,6 +11,7 @@ import { dedupeByExternalId } from "../ranking/dedupe";
 import { calculateOpportunityScore } from "../ranking/scoreEngine";
 import { buildTags } from "../ranking/tagEngine";
 import { upsertAdvertisement } from "../repositories/advertisements";
+import { listTagRules } from "../repositories/tagRules";
 import { createRun, finishRun, getRunStatus, linkRunAd, updateRunProgress } from "../repositories/searchRuns";
 import { delay } from "../utils/guards";
 import { logger } from "../utils/logger";
@@ -39,7 +40,7 @@ export class SearchService {
     const id = createRun(savedSearchId, request.resultLimit);
     void this.execute(id, request).catch((error: unknown) => {
       logger.error("busca falhou", error);
-      finishRun(id, "failed", null, error instanceof Error ? error.message : "Falha na busca.");
+      finishRun(id, "failed", null, readablePageError(error));
     });
     return { id, preview };
   }
@@ -93,6 +94,7 @@ export class SearchService {
         const html = await this.client.get(url);
         const parsed = this.parser.parse(html);
         if (parsed.warning) progress.message = parsed.warning;
+        else if (progress.message?.toLowerCase().includes("has been closed") || progress.message?.includes("navegador da busca")) progress.message = null;
         counters.rawAds += parsed.ads.length;
         const signature = parsed.ads.map((ad) => ad.externalId).join("|");
         if (parsed.ads.length === 0) emptyStreak += 1;
@@ -122,7 +124,7 @@ export class SearchService {
         } else {
           counters.errors += 1;
           errorStreak += 1;
-          progress.message = error instanceof Error ? error.message : "Erro ao ler uma página.";
+          progress.message = readablePageError(error);
           logger.error(progress.message);
           if (errorStreak >= 3) listingEnded = true;
         }
@@ -199,7 +201,7 @@ export class SearchService {
       ...(ad.rawText ? { rawText: ad.rawText } : {}),
       score: score.total,
       scoreBreakdown: score,
-      tags: buildTags(ad.title, ad.rawText),
+      tags: buildTags(ad.title, ad.rawText, listTagRules()),
       matchedKeywords: decision.matchedKeywords,
       matchedRequiredKeywords: decision.matchedRequiredKeywords,
       matchedExcludedKeywords: decision.matchedExcludedKeywords,
@@ -221,3 +223,10 @@ export class SearchService {
 }
 
 export const searchService = new SearchService();
+
+function readablePageError(error: unknown): string {
+  if (error instanceof Error && error.message.toLowerCase().includes("has been closed")) {
+    return "O navegador da busca foi reiniciado. Pesquise de novo.";
+  }
+  return error instanceof Error ? error.message : "Erro ao ler uma página.";
+}

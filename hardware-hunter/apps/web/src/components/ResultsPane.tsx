@@ -1,7 +1,9 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import type { Advertisement } from "@shared/types";
 import { Grid2X2, List, Rows3, Search, SlidersHorizontal, Star, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { api } from "../lib/api";
 import { cn } from "../lib/cn";
 import { blockNonDigits, displayNumber, numberOrNull, numberOrZero } from "../lib/digits";
 import { matchesPriceRange } from "../lib/filterPrice";
@@ -26,7 +28,31 @@ export function ResultsPane({ ads, onFavorite }: ResultsPaneProps) {
   const [onlyNew, setOnlyNew] = useState(false);
   const [onlyFavorite, setOnlyFavorite] = useState(false);
   const [activeTag, setActiveTag] = useState("");
+  const [draftTag, setDraftTag] = useState("");
+  const [tagError, setTagError] = useState("");
+  const [deletingTags, setDeletingTags] = useState(false);
   const [columns, setColumns] = useState(5);
+  const queryClient = useQueryClient();
+  const tagCatalog = useQuery({ queryKey: ["tags"], queryFn: () => api.tags() });
+  const addTag = useMutation({
+    mutationFn: (tag: string) => api.createTag(tag),
+    onSuccess: async (rule) => {
+      setDraftTag("");
+      setTagError("");
+      setActiveTag(rule.tag);
+      await queryClient.invalidateQueries({ queryKey: ["tags"] });
+    },
+    onError: (error: Error) => setTagError(error.message),
+  });
+  const removeTag = useMutation({
+    mutationFn: (tag: string) => api.deleteTag(tag),
+    onSuccess: async (_result, tag) => {
+      setActiveTag((current) => (current === tag ? "" : current));
+      setTagError("");
+      await queryClient.invalidateQueries({ queryKey: ["tags"] });
+    },
+    onError: (error: Error) => setTagError(error.message),
+  });
 
   useEffect(() => {
     const element = parentRef.current;
@@ -43,20 +69,28 @@ export function ResultsPane({ ads, onFavorite }: ResultsPaneProps) {
     return () => observer.disconnect();
   }, [ads.length, view]);
 
-  const tags = useMemo(() => [...new Set(ads.flatMap((ad) => ad.tags))].sort(), [ads]);
+  const tags = useMemo(() => {
+    const catalog = tagCatalog.data ?? [...new Set(ads.flatMap((ad) => ad.tags))].sort().map((tag) => ({ tag, keywords: [] as string[] }));
+    return catalog.filter((rule) => ads.some((ad) => adMatchesTag(ad, rule)));
+  }, [ads, tagCatalog.data]);
+
+  useEffect(() => {
+    if (activeTag && !tags.some((rule) => rule.tag === activeTag)) setActiveTag("");
+  }, [activeTag, tags]);
   const visible = useMemo(() => {
     const query = text.trim().toLocaleLowerCase("pt-BR");
+    const selected = tags.find((rule) => rule.tag === activeTag);
     const filtered = ads.filter((ad) => {
       if (ad.score < minScore) return false;
       if (!matchesPriceRange(ad.price, minPrice, maxPrice)) return false;
       if (onlyNew && ad.seenStatus !== "new") return false;
       if (onlyFavorite && !ad.favorite) return false;
-      if (activeTag && !ad.tags.includes(activeTag)) return false;
+      if (activeTag && !adMatchesTag(ad, selected)) return false;
       if (query && !`${ad.title} ${ad.city ?? ""} ${ad.neighbourhood ?? ""} ${ad.state ?? ""}`.toLocaleLowerCase("pt-BR").includes(query)) return false;
       return true;
     });
     return [...filtered].sort((left, right) => compareAds(left, right, sort));
-  }, [ads, minScore, minPrice, maxPrice, onlyNew, onlyFavorite, activeTag, text, sort]);
+  }, [ads, minScore, minPrice, maxPrice, onlyNew, onlyFavorite, activeTag, tags, text, sort]);
 
   const rowSize = view === "grid" ? Math.max(1, columns) : 1;
   const rows = useMemo(() => {
@@ -179,6 +213,43 @@ export function ResultsPane({ ads, onFavorite }: ResultsPaneProps) {
 
       <div className="flex min-w-0 shrink-0 items-center gap-1 overflow-x-auto pb-0.5">
         <SlidersHorizontal className="mr-1 shrink-0 text-[var(--hh-muted)]" size={20} />
+        <form
+          className="flex shrink-0 items-center gap-1"
+          onSubmit={(event) => {
+            event.preventDefault();
+            setTagError("");
+            addTag.mutate(draftTag);
+          }}
+        >
+          <input
+            className="control h-7 w-28"
+            aria-label="Nova tag"
+            placeholder="Nova tag"
+            maxLength={40}
+            value={draftTag}
+            onChange={(event) => setDraftTag(event.target.value)}
+          />
+          <button
+            type="submit"
+            className="hh-button !grid !size-8 !p-0 place-items-center text-sm"
+            aria-label="Adicionar tag"
+            disabled={!draftTag.trim() || addTag.isPending}
+          >
+            +
+          </button>
+          <button
+            type="button"
+            className={cn(
+              "hh-button !grid !size-8 !p-0 place-items-center text-sm",
+              deletingTags && "!border-amber-500 !bg-amber-500 !text-slate-950",
+            )}
+            aria-label="Excluir tags"
+            aria-pressed={deletingTags}
+            onClick={() => setDeletingTags((current) => !current)}
+          >
+            <X className="shrink-0" size={12} strokeWidth={2} />
+          </button>
+        </form>
         <button
           type="button"
           className={tagButtonClass(activeTag === "")}
@@ -186,17 +257,26 @@ export function ResultsPane({ ads, onFavorite }: ResultsPaneProps) {
         >
           Todas as tags
         </button>
-        {tags.map((tag) => (
+        {tags.map((rule) => (
           <button
-            key={tag}
+            key={rule.tag}
             type="button"
-            className={tagButtonClass(activeTag === tag)}
-            onClick={() => setActiveTag(tag)}
+            className={tagButtonClass(activeTag === rule.tag)}
+            aria-label={deletingTags ? `Excluir tag ${rule.tag}` : rule.tag}
+            disabled={deletingTags && (tagCatalog.data == null || (removeTag.isPending && removeTag.variables === rule.tag))}
+            onClick={() => {
+              if (deletingTags) {
+                removeTag.mutate(rule.tag);
+                return;
+              }
+              setActiveTag(rule.tag);
+            }}
           >
-            {tag}
+            {rule.tag}
           </button>
         ))}
       </div>
+      {tagError ? <p className="shrink-0 text-[10px] text-red-500">{tagError}</p> : null}
 
       <p className="shrink-0 text-[10px] text-[var(--hh-muted)]">{visible.length} de {ads.length} anúncios visíveis</p>
 
@@ -237,6 +317,22 @@ export function ResultsPane({ ads, onFavorite }: ResultsPaneProps) {
       )}
     </section>
   );
+}
+
+function adMatchesTag(ad: Advertisement, rule: { tag: string; keywords: string[] } | undefined): boolean {
+  if (!rule) return false;
+  if (ad.tags.includes(rule.tag)) return true;
+  const haystack = normalizeTagText(`${ad.title}\n${ad.rawText ?? ""}`);
+  return rule.keywords.some((keyword) => haystack.includes(normalizeTagText(keyword)));
+}
+
+function normalizeTagText(value: string): string {
+  return value
+    .normalize("NFD")
+    .replace(/\p{M}+/gu, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
 }
 
 function tagButtonClass(active: boolean): string {

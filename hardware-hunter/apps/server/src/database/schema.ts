@@ -74,6 +74,16 @@ CREATE TABLE IF NOT EXISTS search_runs (
   FOREIGN KEY (saved_search_id) REFERENCES saved_searches(id) ON DELETE SET NULL
 );
 
+CREATE TABLE IF NOT EXISTS app_meta (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS tag_rules (
+  tag TEXT PRIMARY KEY,
+  keywords TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS search_run_ads (
   run_id INTEGER NOT NULL,
   advertisement_id INTEGER NOT NULL,

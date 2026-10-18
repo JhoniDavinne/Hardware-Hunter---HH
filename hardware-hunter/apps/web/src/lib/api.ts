@@ -27,6 +27,10 @@ export const api = {
   categories: () => request<CategoryOption[]>("/api/categories"),
   locations: () => request<LocationOption[]>("/api/locations"),
   dashboard: () => request<DashboardStats>("/api/dashboard"),
+  tags: () => request<Array<{ tag: string; keywords: string[] }>>("/api/tags"),
+  createTag: (tag: string) =>
+    request<{ tag: string; keywords: string[] }>("/api/tags", { method: "POST", body: JSON.stringify({ tag }) }),
+  deleteTag: (tag: string) => request<void>(`/api/tags/${encodeURIComponent(tag)}`, { method: "DELETE" }),
   preview: (body: SearchRequest) => request<UrlPreview>("/api/url-preview", { method: "POST", body: JSON.stringify(body) }),
   search: (body: SearchRequest) => request<{ id: number; preview: UrlPreview }>("/api/search", { method: "POST", body: JSON.stringify(body) }),
   run: (id: number) => request<SearchRunResponse>(`/api/search/${id}`),

@@ -1,10 +1,10 @@
 import { textContainsKeyword } from "../olx/normalizers/matchKeyword";
-import { TAG_RULES } from "./tagRules";
+import { TAG_RULES, type TagRule } from "./tagRules";
 
-export function buildTags(title: string, rawText = ""): string[] {
+export function buildTags(title: string, rawText = "", rules: TagRule[] = TAG_RULES): string[] {
   const text = `${title}\n${rawText}`;
   const tags: string[] = [];
-  for (const rule of TAG_RULES) {
+  for (const rule of rules) {
     if (rule.keywords.some((keyword) => textContainsKeyword(text, keyword))) tags.push(rule.tag);
   }
   return tags;

@@ -14,6 +14,7 @@ import {
   updateSavedSearch,
 } from "../repositories/savedSearches";
 import { cancelRun, getRun } from "../repositories/searchRuns";
+import { createTagRule, deleteTagRule, listTagRules } from "../repositories/tagRules";
 import { searchService } from "../services/searchService";
 import { savedSearchSchema, searchRequestSchema } from "./schema";
 
@@ -24,6 +25,30 @@ export function createApp(): express.Express {
 
   app.get("/api/health", (_req, res) => {
     res.json({ ok: true });
+  });
+
+  app.get("/api/tags", (_req, res) => {
+    res.json(listTagRules());
+  });
+
+  app.post("/api/tags", (req, res) => {
+    const tag = typeof req.body?.tag === "string" ? req.body.tag : "";
+    const created = createTagRule(tag);
+    if (!created.ok) {
+      res.status(created.status).json({ error: created.error });
+      return;
+    }
+    res.status(201).json(created.rule);
+  });
+
+  app.delete("/api/tags/:tag", (req, res) => {
+    const raw = Array.isArray(req.params.tag) ? req.params.tag[0] : req.params.tag;
+    const tag = decodeURIComponent(raw ?? "");
+    if (!deleteTagRule(tag)) {
+      res.status(404).json({ error: "Tag não encontrada." });
+      return;
+    }
+    res.status(204).end();
   });
 
   app.get("/api/categories", (_req, res) => {
