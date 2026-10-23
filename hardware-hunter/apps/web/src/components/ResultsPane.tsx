@@ -83,7 +83,7 @@ export function ResultsPane({ ads, onFavorite }: ResultsPaneProps) {
     const filtered = ads.filter((ad) => {
       if (ad.score < minScore) return false;
       if (!matchesPriceRange(ad.price, minPrice, maxPrice)) return false;
-      if (onlyNew && ad.seenStatus !== "new") return false;
+      if (onlyNew && ad.seenStatus !== "new" && ad.seenStatus !== "again") return false;
       if (onlyFavorite && !ad.favorite) return false;
       if (activeTag && !adMatchesTag(ad, selected)) return false;
       if (query && !`${ad.title} ${ad.city ?? ""} ${ad.neighbourhood ?? ""} ${ad.state ?? ""}`.toLocaleLowerCase("pt-BR").includes(query)) return false;

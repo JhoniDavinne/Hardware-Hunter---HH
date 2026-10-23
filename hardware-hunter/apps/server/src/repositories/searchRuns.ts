@@ -1,6 +1,6 @@
-import type { Advertisement, RunMetrics, RunStatus, SearchProgress, SearchRun } from "@shared/types";
+import type { Advertisement, RunMetrics, RunStatus, SearchProgress, SearchRun, SeenStatus } from "@shared/types";
 import { getDb } from "../database/connection";
-import { mapAd, type AdRow } from "./advertisements";
+import { mapAd, seenFlag, seenStatusFromFlag, type AdRow } from "./advertisements";
 
 const EMPTY_PROGRESS: SearchProgress = {
   currentCategory: null,
@@ -52,13 +52,13 @@ export function updateRunProgress(id: number, progress: SearchProgress): void {
     );
 }
 
-export function linkRunAd(runId: number, advertisementId: number, isNew: boolean, score: number): void {
+export function linkRunAd(runId: number, advertisementId: number, seenStatus: SeenStatus, score: number): void {
   getDb()
     .prepare(
       `INSERT INTO search_run_ads (run_id, advertisement_id, is_new, score) VALUES (?, ?, ?, ?)
        ON CONFLICT(run_id, advertisement_id) DO UPDATE SET is_new = excluded.is_new, score = excluded.score`,
     )
-    .run(runId, advertisementId, isNew ? 1 : 0, score);
+    .run(runId, advertisementId, seenFlag(seenStatus), score);
 }
 
 export function finishRun(id: number, status: Exclude<RunStatus, "running">, metrics: RunMetrics | null, message: string | null): void {
@@ -93,7 +93,7 @@ export function getRun(id: number): { run: SearchRun; advertisements: Advertisem
 
   return {
     run: mapRun(row),
-    advertisements: ads.map((ad) => mapAd(ad, ad.is_new === 1 ? "new" : "seen")),
+    advertisements: ads.map((ad) => mapAd(ad, seenStatusFromFlag(ad.is_new))),
   };
 }
 

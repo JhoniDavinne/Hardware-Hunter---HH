@@ -95,7 +95,7 @@ export function createApp(): express.Express {
       return;
     }
     const highScore = found.advertisements.filter((ad) => ad.score >= 80).length;
-    const newCount = found.advertisements.filter((ad) => ad.seenStatus === "new").length;
+    const newCount = found.advertisements.filter((ad) => ad.seenStatus === "new" || ad.seenStatus === "again").length;
     res.json({
       ...found,
       summary: {

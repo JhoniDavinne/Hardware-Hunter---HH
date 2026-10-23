@@ -206,9 +206,9 @@ export class SearchService {
       matchedRequiredKeywords: decision.matchedRequiredKeywords,
       matchedExcludedKeywords: decision.matchedExcludedKeywords,
     });
-    linkRunAd(runId, saved.id, saved.isNew, score.total);
+    linkRunAd(runId, saved.id, saved.seenStatus, score.total);
     counters.collected += 1;
-    if (saved.isNew) counters.newAds += 1;
+    if (saved.seenStatus !== "seen") counters.newAds += 1;
     if (score.total >= 80) counters.highScore += 1;
   }
 

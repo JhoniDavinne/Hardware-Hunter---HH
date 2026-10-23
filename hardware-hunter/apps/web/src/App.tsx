@@ -89,7 +89,7 @@ export function App() {
   useEffect(() => {
     if (!run.data || run.data.run.status !== "finished" || notifiedRun.current === run.data.run.id) return;
     notifiedRun.current = run.data.run.id;
-    const promising = run.data.advertisements.filter((ad) => ad.seenStatus === "new" && ad.score >= notifyScore);
+    const promising = run.data.advertisements.filter((ad) => (ad.seenStatus === "new" || ad.seenStatus === "again") && ad.score >= notifyScore);
     if (promising.length === 0 || Notification.permission !== "granted") return;
     const body = promising
       .slice(0, 3)

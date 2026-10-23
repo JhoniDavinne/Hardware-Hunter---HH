@@ -3,7 +3,7 @@ export type RequiredMode = "ANY" | "ALL";
 export type ExclusionMode = "hide" | "penalize";
 export type OlxSort = "relevant" | "recent" | "price_asc" | "price_desc";
 export type AdvertiserFilter = "both" | "private" | "professional";
-export type SeenStatus = "new" | "seen";
+export type SeenStatus = "new" | "seen" | "again";
 export type RunStatus = "running" | "finished" | "cancelled" | "failed";
 
 export interface OlxFilters {

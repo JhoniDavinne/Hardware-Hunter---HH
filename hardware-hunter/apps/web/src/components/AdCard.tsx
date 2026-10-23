@@ -69,6 +69,11 @@ export function AdCard({ ad, mode, onFavorite }: AdCardProps) {
             NOVO
           </span>
         )}
+        {!compact && ad.seenStatus === "again" && (
+          <span className="absolute bottom-1.5 left-1.5 z-10 inline-flex h-6 items-center rounded bg-emerald-500 px-1.5 text-[11px] font-semibold tracking-wide text-slate-950 shadow-sm">
+            DENOVO
+          </span>
+        )}
         {!compact && (
           <div className="absolute top-1.5 right-1.5 z-10 flex gap-1">
             <button
@@ -86,7 +91,7 @@ export function AdCard({ ad, mode, onFavorite }: AdCardProps) {
       </div>
       <div className={cn("min-w-0", compact ? "grid flex-1 grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-3" : "flex flex-1 flex-col gap-1.5 p-2.5")}>
         <div className={cn("flex min-w-0 items-center gap-1.5", compact && "contents")}>
-          {!compact && ad.seenStatus !== "new" && (
+          {!compact && ad.seenStatus !== "new" && ad.seenStatus !== "again" && (
             <span className="rounded bg-[var(--hh-elevated)] px-1.5 py-0.5 text-[9px] font-semibold tracking-wide text-[var(--hh-muted)]">
               VISTO
             </span>

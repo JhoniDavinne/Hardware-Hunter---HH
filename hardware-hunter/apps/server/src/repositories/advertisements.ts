@@ -1,4 +1,4 @@
-import type { Advertisement, DashboardStats, ScoreResult } from "@shared/types";
+import type { Advertisement, DashboardStats, ScoreResult, SeenStatus } from "@shared/types";
 import { getDb } from "../database/connection";
 
 export interface StoredAdInput {
@@ -23,10 +23,29 @@ export interface StoredAdInput {
   matchedExcludedKeywords: string[];
 }
 
-export function upsertAdvertisement(input: StoredAdInput, now = new Date().toISOString()): { id: number; isNew: boolean } {
+export function offerSeenStatus(previousPrice: number | null, nextPrice: number | null, firstTime: boolean): SeenStatus {
+  if (firstTime) return "new";
+  if (previousPrice != null && nextPrice != null && nextPrice < previousPrice) return "again";
+  if (previousPrice !== nextPrice) return "new";
+  return "seen";
+}
+
+export function seenFlag(status: SeenStatus): number {
+  if (status === "again") return 2;
+  if (status === "new") return 1;
+  return 0;
+}
+
+export function seenStatusFromFlag(flag: number | null | undefined): SeenStatus {
+  if (flag === 2) return "again";
+  if (flag === 1) return "new";
+  return "seen";
+}
+
+export function upsertAdvertisement(input: StoredAdInput, now = new Date().toISOString()): { id: number; seenStatus: SeenStatus } {
   const db = getDb();
-  const existing = db.prepare("SELECT id FROM advertisements WHERE external_id = ?").get(input.externalId) as
-    | { id: number }
+  const existing = db.prepare("SELECT id, price FROM advertisements WHERE external_id = ?").get(input.externalId) as
+    | { id: number; price: number | null }
     | undefined;
 
   if (!existing) {
@@ -64,7 +83,7 @@ export function upsertAdvertisement(input: StoredAdInput, now = new Date().toISO
         now,
         now,
       );
-    return { id: Number(result.lastInsertRowid), isNew: true };
+    return { id: Number(result.lastInsertRowid), seenStatus: "new" };
   }
 
   db.prepare(
@@ -96,7 +115,7 @@ export function upsertAdvertisement(input: StoredAdInput, now = new Date().toISO
     now,
     existing.id,
   );
-  return { id: existing.id, isNew: false };
+  return { id: existing.id, seenStatus: offerSeenStatus(existing.price, input.price, false) };
 }
 
 export function listAdvertisements(options: { favorite?: boolean; limit: number }): Advertisement[] {
@@ -188,7 +207,7 @@ export interface AdRow {
   is_new?: number;
 }
 
-export function mapAd(row: AdRow, seenStatus?: "new" | "seen"): Advertisement {
+export function mapAd(row: AdRow, seenStatus?: SeenStatus): Advertisement {
   const advertiser = row.advertiser_type;
   return {
     id: row.id,
@@ -213,7 +232,7 @@ export function mapAd(row: AdRow, seenStatus?: "new" | "seen"): Advertisement {
     matchedKeywords: parseJson<string[]>(row.matched_keywords, []),
     matchedRequiredKeywords: parseJson<string[]>(row.matched_required_keywords, []),
     matchedExcludedKeywords: parseJson<string[]>(row.matched_excluded_keywords, []),
-    seenStatus: seenStatus ?? (row.is_new === 1 ? "new" : "seen"),
+    seenStatus: seenStatus ?? seenStatusFromFlag(row.is_new),
     favorite: row.favorite === 1,
   };
 }
