@@ -6,6 +6,7 @@ import {
   ChevronUp,
   PanelLeft,
   PanelTop,
+  Power,
   SunMoon,
   Trash2,
 } from "lucide-react";
@@ -41,7 +42,17 @@ export function App() {
   const [now, setNow] = useState(() => Date.now());
   const [notifyScore, setNotifyScore] = useState(70);
   const [clearingHistory, setClearingHistory] = useState(false);
+  const [exited, setExited] = useState(false);
   const notifiedRun = useRef<number | null>(null);
+  const restoredRun = useRef(false);
+
+  useEffect(() => {
+    if (restoredRun.current || runId != null) return;
+    restoredRun.current = true;
+    void api.latestRun().then((found) => {
+      if (found?.id) setRunId(found.id);
+    }).catch(() => undefined);
+  }, [runId]);
 
   const categories = useQuery({ queryKey: ["categories"], queryFn: api.categories });
   const locations = useQuery({ queryKey: ["locations"], queryFn: api.locations });
@@ -77,8 +88,8 @@ export function App() {
   }, [theme]);
 
   useEffect(() => {
-    if (runId == null) sessionStorage.removeItem("hh-run");
-    else sessionStorage.setItem("hh-run", String(runId));
+    if (runId == null) localStorage.removeItem("hh-run");
+    else localStorage.setItem("hh-run", String(runId));
   }, [runId]);
 
   useEffect(() => {
@@ -201,6 +212,11 @@ export function App() {
     setMenuOpen(true);
   }
 
+  async function exitApp(): Promise<void> {
+    await api.exit();
+    setExited(true);
+  }
+
   const asideStyle: CSSProperties = menuOpen
     ? vertical
       ? ({ "--hh-sidebar-size": `${sidebar.size}px` } as CSSProperties)
@@ -208,6 +224,17 @@ export function App() {
     : vertical
       ? ({ "--hh-sidebar-size": "38px" } as CSSProperties)
       : { height: 38 };
+
+  if (exited) {
+    return (
+      <div className="grid h-screen place-items-center bg-[var(--hh-bg)] px-6 text-center text-[var(--hh-text)]">
+        <div>
+          <p className="text-lg font-semibold">Hardware Hunter encerrado</p>
+          <p className="mt-2 text-sm text-[var(--hh-muted)]">Pode fechar esta aba.</p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-[var(--hh-bg)] text-[var(--hh-text)]">
@@ -266,6 +293,9 @@ export function App() {
             </IconButton>
           </div>
           <ThemeMenu theme={theme} onChange={setTheme} />
+          <button type="button" className="hh-icon-button" title="Sair" aria-label="Sair" onClick={() => void exitApp()}>
+            <Power size={14} />
+          </button>
         </div>
       </header>
       <div className={vertical ? "flex min-h-0 min-w-0 flex-1 flex-col lg:flex-row" : "flex min-h-0 min-w-0 flex-1 flex-col"}>
@@ -514,7 +544,7 @@ async function storeSavedSearch(
 }
 
 function readStoredRun(): number | null {
-  const raw = sessionStorage.getItem("hh-run");
+  const raw = localStorage.getItem("hh-run") ?? sessionStorage.getItem("hh-run");
   if (!raw) return null;
   const id = Number(raw);
   return Number.isFinite(id) ? id : null;

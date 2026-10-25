@@ -34,6 +34,7 @@ export const api = {
   preview: (body: SearchRequest) => request<UrlPreview>("/api/url-preview", { method: "POST", body: JSON.stringify(body) }),
   search: (body: SearchRequest) => request<{ id: number; preview: UrlPreview }>("/api/search", { method: "POST", body: JSON.stringify(body) }),
   run: (id: number) => request<SearchRunResponse>(`/api/search/${id}`),
+  latestRun: () => request<{ id: number } | undefined>("/api/search/latest"),
   cancel: (id: number) => request<{ ok: boolean }>(`/api/search/${id}/cancel`, { method: "POST" }),
   advertisements: (favorite = false) => request<Advertisement[]>(`/api/advertisements?favorite=${favorite}&limit=200`),
   clearHistory: () => request<{ removed: number }>("/api/history", { method: "DELETE" }),
@@ -46,4 +47,5 @@ export const api = {
     request<SavedSearch>(`/api/saved-searches/${id}`, { method: "PUT", body: JSON.stringify({ name, request: search }) }),
   deleteSaved: (id: number) => request<void>(`/api/saved-searches/${id}`, { method: "DELETE" }),
   runSaved: (id: number) => request<{ id: number; preview: UrlPreview }>(`/api/saved-searches/${id}/run`, { method: "POST" }),
+  exit: () => request<{ ok: boolean }>("/api/exit", { method: "POST" }),
 };

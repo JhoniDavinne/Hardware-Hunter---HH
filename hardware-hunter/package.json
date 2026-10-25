@@ -4,7 +4,8 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
-    "dev": "concurrently -n server,web -c blue,green npm:dev:server npm:dev:web",
+    "dev": "concurrently -k -n server,web -c blue,green npm:dev:server npm:dev:web",
+    "app": "concurrently -k -n server,web -c blue,green \"tsx apps/server/src/index.ts\" \"vite --config apps/web/vite.config.ts\"",
     "dev:server": "tsx watch --clear-screen=false apps/server/src/index.ts",
     "dev:web": "vite --config apps/web/vite.config.ts",
     "build": "vite build --config apps/web/vite.config.ts",

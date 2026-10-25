@@ -1,5 +1,6 @@
 import cors from "cors";
 import express, { type NextFunction, type Request, type Response } from "express";
+import { spawn } from "node:child_process";
 import { ZodError } from "zod";
 import { OLX_BENEFITS } from "../olx/config/params";
 import { OLX_CATEGORIES } from "../olx/config/categories";
@@ -13,7 +14,7 @@ import {
   listSavedSearches,
   updateSavedSearch,
 } from "../repositories/savedSearches";
-import { cancelRun, getRun } from "../repositories/searchRuns";
+import { cancelRun, getRun, latestRunId } from "../repositories/searchRuns";
 import { createTagRule, deleteTagRule, listTagRules } from "../repositories/tagRules";
 import { searchService } from "../services/searchService";
 import { savedSearchSchema, searchRequestSchema } from "./schema";
@@ -25,6 +26,11 @@ export function createApp(): express.Express {
 
   app.get("/api/health", (_req, res) => {
     res.json({ ok: true });
+  });
+
+  app.post("/api/exit", (_req, res) => {
+    res.json({ ok: true });
+    setTimeout(stopLauncher, 400);
   });
 
   app.get("/api/tags", (_req, res) => {
@@ -85,6 +91,15 @@ export function createApp(): express.Express {
     } catch (error) {
       res.status(400).json({ error: error instanceof Error ? error.message : "Pedido inválido." });
     }
+  });
+
+  app.get("/api/search/latest", (_req, res) => {
+    const id = latestRunId();
+    if (id == null) {
+      res.status(204).end();
+      return;
+    }
+    res.json({ id });
   });
 
   app.get("/api/search/:id", (req, res) => {
@@ -241,6 +256,20 @@ const FIELD_LABELS: Record<string, string> = {
   name: "Nome da pesquisa",
   request: "Pesquisa salva",
 };
+
+function stopLauncher(): void {
+  const launcher = Number(process.env.HH_LAUNCHER_PID);
+  if (Number.isInteger(launcher) && launcher > 0) {
+    const killer = spawn("taskkill", ["/PID", String(launcher), "/T", "/F"], {
+      windowsHide: true,
+      detached: true,
+      stdio: "ignore",
+    });
+    killer.unref();
+    return;
+  }
+  process.exit(0);
+}
 
 function describeIssue(issue: ZodError["issues"][number]): string {
   const label = fieldLabel(issue.path);

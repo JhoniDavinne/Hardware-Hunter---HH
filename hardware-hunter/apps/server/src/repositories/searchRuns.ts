@@ -77,6 +77,11 @@ export function cancelRun(id: number): boolean {
   return result.changes > 0;
 }
 
+export function latestRunId(): number | null {
+  const row = getDb().prepare("SELECT id FROM search_runs ORDER BY id DESC LIMIT 1").get() as { id: number } | undefined;
+  return row?.id ?? null;
+}
+
 export function getRun(id: number): { run: SearchRun; advertisements: Advertisement[] } | undefined {
   const row = getDb().prepare("SELECT * FROM search_runs WHERE id = ?").get(id) as RunRow | undefined;
   if (!row) return undefined;

@@ -6,7 +6,7 @@ import { SCHEMA } from "./schema";
 let database: Database.Database | null = null;
 
 export function databasePath(): string {
-  return process.env.HH_DATABASE_PATH ?? path.resolve(process.cwd(), "data", "hardware-hunter.sqlite");
+  return path.resolve(process.env.HH_DATABASE_PATH ?? path.join(process.cwd(), "data", "hardware-hunter.sqlite"));
 }
 
 export function openDatabase(filename = databasePath()): Database.Database {
