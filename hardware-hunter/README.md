@@ -2,28 +2,28 @@
 
 Aplicação web local para pesquisar a categoria Informática da OLX, consolidar anúncios, pontuar oportunidades e guardar histórico neste computador. Ela não é a extensão de navegador da raiz do repositório.
 
-A interface abre em `http://localhost:5173`. A API fica em `http://localhost:3000`. O navegador fala só com a API local. Quem acessa a OLX é o backend.
+A interface abre em `http://localhost:5173`. Nesta versão o histórico fica no IndexedDB do navegador. Quem baixa cada página da OLX é a função `/api/olx`; filtro, score e gravação acontecem na aba aberta.
 
 ## Arquitetura
 
 ```text
-URL Builder → cliente HTTP → parser → anúncio normalizado
-→ filtros → tags → score → SQLite → API → React
+URL Builder na aba → /api/olx baixa uma página → parser
+→ filtros → tags → score → IndexedDB → React
 ```
 
 Tudo que é específico da OLX fica em `apps/server/src/olx/`. O restante trabalha com anúncios normalizados.
 
 ```text
 hardware-hunter/
-├── apps/server/     Express, SQLite, coleta e ranking
-├── apps/web/        React e Vite
-├── shared/types.ts  contratos da API
-└── data/            hardware-hunter.sqlite
+├── api/olx.ts       uma página da OLX por chamada
+├── apps/server/     parser, ranking e o Express antigo
+├── apps/web/        React, Vite e IndexedDB
+└── shared/types.ts  contratos
 ```
 
 ## Stack
 
-Node.js, TypeScript, Express, better-sqlite3, Cheerio, Zod, React, Vite, Tailwind CSS, TanStack Query e Vitest.
+Node.js, TypeScript, Cheerio, Zod, React, Vite, Tailwind CSS, TanStack Query, IndexedDB e Vitest.
 
 ## Instalação
 
@@ -48,21 +48,15 @@ npm run seed
 
 `npm run seed` grava três anúncios de exemplo para a interface funcionar sem a OLX.
 
-## Banco SQLite
+## Dados no navegador
 
-O arquivo `data/hardware-hunter.sqlite` é criado na primeira execução. Tabelas:
-
-- `advertisements`: anúncio, preço, URL, imagem, local, score, tags e datas de visto
-- `favorites`: anúncios marcados
-- `saved_searches`: pesquisas nomeadas
-- `search_runs`: cada execução, com progresso e métricas
-- `search_run_ads`: o que entrou na execução e se era novo
+Anúncios, favoritos, pesquisas salvas, tags e execuções ficam no IndexedDB deste navegador. Tema e layout continuam no `localStorage`. Limpar os dados do site apaga o histórico. Ele não sincroniza com outro computador. O arquivo SQLite antigo, se existir em `data/`, não entra no site publicado.
 
 ## Como funciona a busca OLX
 
 1. O formulário monta um pedido.
 2. `OlxUrlBuilder` gera uma URL por subcategoria.
-3. O backend baixa o HTML com concorrência limitada, timeout e nova tentativa. Se a OLX recusar o HTTP do Node, a mesma URL é aberta no Chrome ou no Edge instalado na máquina, uma página por vez, com uma pausa curta entre as visitas. Não há tentativa de resolver desafio ou captcha.
+3. A aba pede uma página por vez em `/api/olx`, com timeout de 8 segundos. Não há Chrome de reserva nem tentativa de resolver desafio ou captcha.
 4. O parser tenta, nesta ordem: `__NEXT_DATA__`, JSON-LD, links semânticos e uma heurística de URL.
 5. Duplicados saem pelo id numérico da URL.
 6. Filtros, tags e score rodam localmente.
@@ -125,6 +119,14 @@ npm run test
 
 Cobrem URL, normalização, id, preço, filtros, tags, score, deduplicação e o parser com HTML de exemplo.
 
+## Publicar na Vercel
+
+A raiz do projeto na Vercel é a pasta `hardware-hunter`. O build é `npm run build` e a saída é `dist/web`. A branch desta versão é `deploys-dbless`.
+
+Defina `ACCESS_CODE` nas variáveis de ambiente de Production. Em produção a interface pede essa senha uma vez por sessão. No `npm run dev` local a senha fica desligada.
+
+O plano Hobby basta: cada chamada baixa uma página só. Se o IP da Vercel for bloqueado, a busca termina com `A OLX recusou a requisição.`
+
 ## Limites
 
-Não há login, proxy, nem tentativa de passar por bloqueio. Se a OLX recusar a requisição, a busca termina com `A OLX recusou a requisição.` A atualização automática e a notificação funcionam só com esta aba aberta.
+Não há proxy nem tentativa de passar por bloqueio. A atualização automática e a notificação funcionam só com esta aba aberta. Os dados somem se o navegador limpar o site.

@@ -6,11 +6,10 @@ import {
   ChevronUp,
   PanelLeft,
   PanelTop,
-  Power,
   SunMoon,
   Trash2,
 } from "lucide-react";
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
 import { ResultsPane } from "./components/ResultsPane";
 import { SaveSearchDialog } from "./components/SaveSearchDialog";
 import { SavedSearches } from "./components/SavedSearches";
@@ -18,6 +17,7 @@ import { SearchForm } from "./components/SearchForm";
 import { categoryOptions, defaultRequest } from "./defaults";
 import { useResizable } from "./hooks/useResizable";
 import { api } from "./lib/api";
+import { forgetAccess, hasAccess, rememberAccess, verifyAccess, verifyStoredAccess } from "./lib/access";
 import { cn } from "./lib/cn";
 import { blockNonDigits, displayNumber, numberOrZero } from "./lib/digits";
 import { formatCountdown, formatDuration } from "./lib/format";
@@ -42,9 +42,25 @@ export function App() {
   const [now, setNow] = useState(() => Date.now());
   const [notifyScore, setNotifyScore] = useState(70);
   const [clearingHistory, setClearingHistory] = useState(false);
-  const [exited, setExited] = useState(false);
+  const [gate, setGate] = useState<"open" | "locked" | "checking">(() => (import.meta.env.DEV ? "open" : "checking"));
   const notifiedRun = useRef<number | null>(null);
   const restoredRun = useRef(false);
+
+  useEffect(() => {
+    if (import.meta.env.DEV) return;
+    const onDenied = (): void => setGate("locked");
+    window.addEventListener("hh-access-denied", onDenied);
+    if (!hasAccess()) setGate("locked");
+    else {
+      void verifyStoredAccess()
+        .then(() => setGate("open"))
+        .catch(() => {
+          forgetAccess();
+          setGate("locked");
+        });
+    }
+    return () => window.removeEventListener("hh-access-denied", onDenied);
+  }, []);
 
   useEffect(() => {
     if (restoredRun.current || runId != null) return;
@@ -212,11 +228,6 @@ export function App() {
     setMenuOpen(true);
   }
 
-  async function exitApp(): Promise<void> {
-    await api.exit();
-    setExited(true);
-  }
-
   const asideStyle: CSSProperties = menuOpen
     ? vertical
       ? ({ "--hh-sidebar-size": `${sidebar.size}px` } as CSSProperties)
@@ -225,14 +236,16 @@ export function App() {
       ? ({ "--hh-sidebar-size": "38px" } as CSSProperties)
       : { height: 38 };
 
-  if (exited) {
+  if (gate !== "open") {
     return (
-      <div className="grid h-screen place-items-center bg-[var(--hh-bg)] px-6 text-center text-[var(--hh-text)]">
-        <div>
-          <p className="text-lg font-semibold">Hardware Hunter encerrado</p>
-          <p className="mt-2 text-sm text-[var(--hh-muted)]">Pode fechar esta aba.</p>
-        </div>
-      </div>
+      <AccessGate
+        checking={gate === "checking"}
+        onUnlock={async (code) => {
+          await verifyAccess(code);
+          rememberAccess(code);
+          setGate("open");
+        }}
+      />
     );
   }
 
@@ -293,9 +306,6 @@ export function App() {
             </IconButton>
           </div>
           <ThemeMenu theme={theme} onChange={setTheme} />
-          <button type="button" className="hh-icon-button" title="Sair" aria-label="Sair" onClick={() => void exitApp()}>
-            <Power size={14} />
-          </button>
         </div>
       </header>
       <div className={vertical ? "flex min-h-0 min-w-0 flex-1 flex-col lg:flex-row" : "flex min-h-0 min-w-0 flex-1 flex-col"}>
@@ -424,6 +434,45 @@ export function App() {
     </div>
   );
 
+}
+
+function AccessGate({ checking, onUnlock }: { checking: boolean; onUnlock: (code: string) => Promise<void> }) {
+  const [code, setCode] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+
+  async function submit(event: FormEvent): Promise<void> {
+    event.preventDefault();
+    setPending(true);
+    setError(null);
+    try {
+      await onUnlock(code);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Senha incorreta.");
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <div className="grid h-screen place-items-center bg-[var(--hh-bg)] px-6 text-[var(--hh-text)]">
+      <form className="w-full max-w-sm space-y-3" onSubmit={(event) => void submit(event)}>
+        <h1 className="text-lg font-semibold">Hardware Hunter</h1>
+        <p className="text-sm text-[var(--hh-muted)]">Digite a senha para buscar na OLX. Os anúncios ficam só neste navegador.</p>
+        {checking ? (
+          <p className="text-sm">Conferindo a senha…</p>
+        ) : (
+          <>
+            <input className="field w-full" type="password" autoComplete="current-password" value={code} onChange={(event) => setCode(event.target.value)} />
+            {error && <p className="text-xs text-red-600 dark:text-red-300">{error}</p>}
+            <button type="submit" className="hh-button" disabled={pending || code.length === 0}>
+              Entrar
+            </button>
+          </>
+        )}
+      </form>
+    </div>
+  );
 }
 
 function ThemeMenu({ theme, onChange }: { theme: ThemeMode; onChange: (theme: ThemeMode) => void }) {

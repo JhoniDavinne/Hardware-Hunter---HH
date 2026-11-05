@@ -1,0 +1,11 @@
+{
+  "buildCommand": "npm run build",
+  "outputDirectory": "dist/web",
+  "regions": ["gru1"],
+  "functions": {
+    "api/olx.ts": {
+      "maxDuration": 10
+    }
+  },
+  "rewrites": [{ "source": "/((?!api/).*)", "destination": "/index.html" }]
+}
