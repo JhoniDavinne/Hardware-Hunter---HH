@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { handleOlxHttp } from "../apps/server/src/olx/client/handleOlxRequest";
+import { handleOlxHttp } from "../olx/client/handleOlxRequest";
 
 export const config = {
   maxDuration: 10,

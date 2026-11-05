@@ -3,7 +3,7 @@
   "outputDirectory": "dist/web",
   "regions": ["gru1"],
   "functions": {
-    "api/olx.ts": {
+    "api/olx.js": {
       "maxDuration": 10
     }
   },

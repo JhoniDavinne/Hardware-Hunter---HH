@@ -8,7 +8,8 @@
     "app": "concurrently -k -n server,web -c blue,green \"tsx apps/server/src/index.ts\" \"vite --config apps/web/vite.config.ts\"",
     "dev:server": "tsx watch --clear-screen=false apps/server/src/index.ts",
     "dev:web": "vite --config apps/web/vite.config.ts",
-    "build": "vite build --config apps/web/vite.config.ts",
+    "build:api": "node scripts/bundle-olx-api.mjs",
+    "build": "npm run build:api && vite build --config apps/web/vite.config.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.web.json --noEmit",
     "test": "vitest run",
     "lint": "eslint apps shared",
@@ -45,6 +46,7 @@
     "eslint-plugin-react-hooks": "^5.2.0",
     "eslint-plugin-react-refresh": "^0.4.22",
     "tailwindcss": "^4.1.13",
+    "esbuild": "^0.25.11",
     "tsx": "^4.20.5",
     "typescript": "^5.9.2",
     "typescript-eslint": "^8.44.1",
@@ -53,6 +55,7 @@
   },
   "allowScripts": {
     "better-sqlite3@12.11.1": true,
+    "esbuild@0.25.12": true,
     "esbuild@0.28.2": true
   }
 }

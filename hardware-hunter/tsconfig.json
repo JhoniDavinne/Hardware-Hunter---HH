@@ -18,5 +18,5 @@
     "noFallthroughCasesInSwitch": true,
     "forceConsistentCasingInFileNames": true
   },
-  "include": ["apps/server/src", "shared", "api", "vitest.config.ts"]
+  "include": ["apps/server/src", "shared", "vitest.config.ts"]
 }
