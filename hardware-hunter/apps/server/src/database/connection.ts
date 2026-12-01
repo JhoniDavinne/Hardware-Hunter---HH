@@ -13,6 +13,7 @@ export function openDatabase(filename = databasePath()): Database.Database {
   if (filename !== ":memory:") mkdirSync(path.dirname(filename), { recursive: true });
   const db = new Database(filename);
   db.pragma("foreign_keys = ON");
+  db.pragma("busy_timeout = 10000");
   if (filename !== ":memory:") db.pragma("journal_mode = WAL");
   db.exec(SCHEMA);
   const columns = db.prepare("PRAGMA table_info(advertisements)").all() as Array<{ name: string }>;

@@ -132,7 +132,12 @@ export function createApp(): express.Express {
   });
 
   app.delete("/api/history", (_req, res) => {
-    res.json({ removed: clearHistory() });
+    try {
+      res.json(clearHistory());
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Falha ao limpar o histórico.";
+      res.status(500).json({ error: message });
+    }
   });
 
   app.get("/api/advertisements", (req, res) => {

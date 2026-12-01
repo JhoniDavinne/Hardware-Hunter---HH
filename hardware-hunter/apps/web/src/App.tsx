@@ -4,6 +4,7 @@ import {
   Bell,
   ChevronLeft,
   ChevronUp,
+  Loader2,
   PanelLeft,
   PanelTop,
   Power,
@@ -42,6 +43,7 @@ export function App() {
   const [now, setNow] = useState(() => Date.now());
   const [notifyScore, setNotifyScore] = useState(70);
   const [clearingHistory, setClearingHistory] = useState(false);
+  const [historyClearNotice, setHistoryClearNotice] = useState<string | null>(null);
   const [exited, setExited] = useState(false);
   const notifiedRun = useRef<number | null>(null);
   const restoredRun = useRef(false);
@@ -178,12 +180,27 @@ export function App() {
     const confirmed = window.confirm("Limpar o histórico? Os anúncios favoritos são mantidos.");
     if (!confirmed) return;
     setError(null);
+    setHistoryClearNotice(null);
     setClearingHistory(true);
     try {
-      await api.clearHistory();
-      await queryClient.invalidateQueries({ queryKey: ["library"] });
-      await queryClient.invalidateQueries({ queryKey: ["dashboard"] });
-      await queryClient.invalidateQueries({ queryKey: ["run"] });
+      const { removed, kept } = await api.clearHistory();
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["library"] }),
+        queryClient.invalidateQueries({ queryKey: ["dashboard"] }),
+      ]);
+      if (removed === 0) {
+        setHistoryClearNotice(
+          kept > 0
+            ? `Nada removido — só há ${kept} favorito(s) no histórico.`
+            : "Nada para remover: o histórico já estava vazio.",
+        );
+      } else {
+        setHistoryClearNotice(
+          kept > 0
+            ? `${removed} anúncio(s) removido(s). ${kept} favorito(s) mantido(s).`
+            : `${removed} anúncio(s) removido(s).`,
+        );
+      }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Não foi possível limpar o histórico.");
     } finally {
@@ -200,12 +217,14 @@ export function App() {
 
   const running = run.data?.run.status === "running";
   const ads = pane === "results" ? (run.data?.advertisements ?? []) : (library.data ?? []);
+  const historyClearable = pane === "history" ? ads.filter((ad) => !ad.favorite).length : 0;
   const summary = run.data?.summary;
   const metrics = run.data?.run.metrics;
 
   const vertical = menuLayout === "vertical";
+  const toolbarSearchVisible = !menuOpen || !vertical;
   const sidebar = useResizable({ axis: "x", initial: 336, min: 280, max: 520, storageKey: "hh-sidebar-width" });
-  const topPanel = useResizable({ axis: "y", initial: 240, min: 220, max: 540, storageKey: "hh-panel-height-v2" });
+  const topPanel = useResizable({ axis: "y", initial: 240, min: 64, max: 540, storageKey: "hh-panel-height-v2" });
 
   function chooseMenu(layout: MenuLayout): void {
     setMenuLayout(layout);
@@ -217,13 +236,13 @@ export function App() {
     setExited(true);
   }
 
-  const asideStyle: CSSProperties = menuOpen
+  const asideStyle: CSSProperties | undefined = menuOpen
     ? vertical
       ? ({ "--hh-sidebar-size": `${sidebar.size}px` } as CSSProperties)
-      : { height: topPanel.size }
+      : { maxHeight: topPanel.size }
     : vertical
-      ? ({ "--hh-sidebar-size": "38px" } as CSSProperties)
-      : { height: 38 };
+      ? ({ "--hh-sidebar-size": "0px" } as CSSProperties)
+      : undefined;
 
   if (exited) {
     return (
@@ -300,8 +319,8 @@ export function App() {
       </header>
       <div className={vertical ? "flex min-h-0 min-w-0 flex-1 flex-col lg:flex-row" : "flex min-h-0 min-w-0 flex-1 flex-col"}>
         <aside className={menuAsideClass(menuOpen, vertical)} style={asideStyle}>
-          {menuOpen && (
-            <div className={cn("w-full min-w-0 max-w-full p-3", vertical ? "space-y-3" : "grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_240px]")}>
+          {menuOpen ? (
+            <div className="w-full min-w-0 max-w-full p-3">
               <SearchForm
                 request={request}
                 categories={categories.data?.length ? categories.data : categoryOptions}
@@ -309,72 +328,87 @@ export function App() {
                 preview={preview.data}
                 running={running}
                 orientation={menuLayout}
+                actionsInToolbar={!vertical}
+                savedSearches={(
+                  <SavedSearches
+                    items={saved.data ?? []}
+                    activeId={savedId}
+                    onRun={(item) => void executeSaved(item)}
+                    onEdit={loadSaved}
+                    onDelete={(id) => void api.deleteSaved(id).then(() => queryClient.invalidateQueries({ queryKey: ["saved"] }))}
+                  />
+                )}
+                trackingControls={
+                  <>
+                    <section className="min-w-0 space-y-2 rounded-md border border-[var(--hh-border)] bg-[var(--hh-surface)] p-2.5 text-xs">
+                      <h3 className="text-[10px] font-semibold tracking-[0.08em] text-[var(--hh-muted)] uppercase">Agendamento e alerta</h3>
+                    <label className="block min-w-0">
+                      Atualização automática
+                      <select className="field mt-1" value={refreshMs} onChange={(event) => setRefreshMs(Number(event.target.value))}>
+                        <option value={0}>Desativado</option>
+                        <option value={300000}>5 minutos</option>
+                        <option value={600000}>10 minutos</option>
+                        <option value={1800000}>30 minutos</option>
+                        <option value={3600000}>1 hora</option>
+                      </select>
+                      {refreshMs > 0 && (
+                        <p className="mt-1 text-[10px] text-[var(--hh-muted)]" aria-live="polite">
+                          {savedId == null
+                            ? "Carregue uma pesquisa salva para agendar."
+                            : refreshRunning
+                              ? "Atualizando agora."
+                              : `Próxima atualização em ${formatCountdown(nextRefreshAt == null ? refreshMs : Math.max(0, nextRefreshAt - now))}`}
+                        </p>
+                      )}
+                    </label>
+                    <label className="block min-w-0">
+                      Notificar somente Score ≥
+                      <input
+                        className="field mt-1"
+                        inputMode="numeric"
+                        pattern="[0-9]*"
+                        value={displayNumber(notifyScore)}
+                        onKeyDown={blockNonDigits}
+                        onChange={(event) => setNotifyScore(numberOrZero(event.target.value))}
+                      />
+                    </label>
+                    </section>
+                    <section className="min-w-0 space-y-2 rounded-md border border-[var(--hh-border)] bg-[var(--hh-surface)] p-2.5 text-xs">
+                      <h3 className="text-[10px] font-semibold tracking-[0.08em] text-[var(--hh-muted)] uppercase">Ações rápidas</h3>
+                    <button
+                      type="button"
+                      className="hh-button w-full justify-center"
+                      onClick={() => void Notification.requestPermission()}
+                    >
+                      <Bell size={13} />
+                      Permitir notificações
+                    </button>
+                    <button type="button" className="hh-button w-full justify-center" onClick={() => setSaveOpen((open) => !open)}>
+                      {saveOpen ? "Fechar salvar pesquisa" : "Salvar pesquisa"}
+                    </button>
+                    {saveOpen && (
+                      <div>
+                        <SaveSearchDialog
+                          items={saved.data ?? []}
+                          preferredId={savedId}
+                          suggestedName={request.query.trim() || "Nova pesquisa"}
+                          onSave={(choice) => void confirmSave(choice)}
+                          onCancel={() => setSaveOpen(false)}
+                        />
+                      </div>
+                    )}
+                    </section>
+                  </>
+                }
                 onChange={setRequest}
                 onSubmit={() => void startSearch()}
                 onCancel={() => {
                   if (runId != null) void api.cancel(runId);
                 }}
               />
-              <div className={cn("min-w-0 space-y-3 border-t border-[var(--hh-border)] pt-3 text-xs", !vertical && "lg:border-t-0 lg:border-l lg:pt-0 lg:pl-3")}>
-                <button type="button" className="hh-button w-full justify-center" onClick={() => setSaveOpen(true)}>
-                  Salvar pesquisa
-                </button>
-                {saveOpen && (
-                  <SaveSearchDialog
-                    items={saved.data ?? []}
-                    preferredId={savedId}
-                    suggestedName={request.query.trim() || "Nova pesquisa"}
-                    onSave={(choice) => void confirmSave(choice)}
-                    onCancel={() => setSaveOpen(false)}
-                  />
-                )}
-                <label className="block">
-                  Atualização automática
-                  <select className="field mt-1" value={refreshMs} onChange={(event) => setRefreshMs(Number(event.target.value))}>
-                    <option value={0}>Desativado</option>
-                    <option value={300000}>5 minutos</option>
-                    <option value={600000}>10 minutos</option>
-                    <option value={1800000}>30 minutos</option>
-                    <option value={3600000}>1 hora</option>
-                  </select>
-                  {refreshMs > 0 && (
-                    <p className="mt-1 text-[10px] text-[var(--hh-muted)]" aria-live="polite">
-                      {savedId == null
-                        ? "Carregue uma pesquisa salva para agendar."
-                        : refreshRunning
-                          ? "Atualizando agora."
-                          : `Próxima atualização em ${formatCountdown(nextRefreshAt == null ? refreshMs : Math.max(0, nextRefreshAt - now))}`}
-                    </p>
-                  )}
-                </label>
-                <label className="block">
-                  Notificar somente Score ≥
-                  <input
-                    className="field mt-1"
-                    inputMode="numeric"
-                    pattern="[0-9]*"
-                    value={displayNumber(notifyScore)}
-                    onKeyDown={blockNonDigits}
-                    onChange={(event) => setNotifyScore(numberOrZero(event.target.value))}
-                  />
-                </label>
-                <button
-                  type="button"
-                  className="hh-button w-full justify-center"
-                  onClick={() => void Notification.requestPermission()}
-                >
-                  <Bell size={13} />
-                  Permitir notificações
-                </button>
-                <SavedSearches
-                  items={saved.data ?? []}
-                  activeId={savedId}
-                  onRun={(item) => void executeSaved(item)}
-                  onEdit={loadSaved}
-                  onDelete={(id) => void api.deleteSaved(id).then(() => queryClient.invalidateQueries({ queryKey: ["saved"] }))}
-                />
-              </div>
             </div>
+          ) : (
+            null
           )}
         </aside>
         <button
@@ -383,7 +417,7 @@ export function App() {
           role="separator"
           aria-label="Redimensionar painel de busca"
           aria-orientation={vertical ? "vertical" : "horizontal"}
-          aria-valuemin={vertical ? 280 : 220}
+          aria-valuemin={vertical ? 280 : 64}
           aria-valuemax={vertical ? 520 : 540}
           aria-valuenow={vertical ? sidebar.size : topPanel.size}
           title="Arraste para redimensionar; use as setas pelo teclado; clique duas vezes para recolher"
@@ -399,7 +433,12 @@ export function App() {
         <main className="flex min-h-0 min-w-0 flex-1 flex-col gap-2 overflow-hidden p-3">
           {error && <p className="rounded-md border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-600 dark:text-red-300">{error}</p>}
           {run.data?.run.message && <p className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">{run.data.run.message}</p>}
-          <div className="flex h-8 shrink-0 items-center gap-1 border-b border-[var(--hh-border)] text-xs">
+          {pane === "history" && historyClearNotice && !clearingHistory && (
+            <p className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-800 dark:text-emerald-200">
+              {historyClearNotice}
+            </p>
+          )}
+          <div className="flex h-8 min-w-0 shrink-0 items-center gap-1 border-b border-[var(--hh-border)] text-xs">
             {(["results", "favorites", "history"] as const).map((item) => (
               <button key={item} type="button" className={cn("relative h-8 px-2.5 text-[var(--hh-muted)] transition-colors hover:text-[var(--hh-text)]", pane === item && "text-[var(--hh-text)] after:absolute after:inset-x-1 after:bottom-0 after:h-0.5 after:bg-amber-500")} onClick={() => setPane(item)}>
                 {item === "results" ? "Resultados" : item === "favorites" ? "Favoritos" : "Histórico"}
@@ -407,15 +446,42 @@ export function App() {
               </button>
             ))}
             {pane === "history" && (
-              <button
-                type="button"
-                className="hh-button ml-auto h-7 text-[11px]"
-                disabled={ads.length === 0 || clearingHistory}
-                onClick={() => void clearHistory()}
-              >
-                <Trash2 size={12} />
-                Limpar histórico
-              </button>
+              <div className={cn(toolbarSearchVisible ? "flex items-center gap-2" : "ml-auto flex items-center gap-2")}>
+                {clearingHistory && (
+                  <span className="flex items-center gap-1 text-[10px] text-[var(--hh-muted)]">
+                    <Loader2 size={12} className="animate-spin" />
+                    Limpando…
+                  </span>
+                )}
+                {!clearingHistory && historyClearable > 0 && (
+                  <span className="text-[10px] text-[var(--hh-muted)]">{historyClearable} fora dos favoritos</span>
+                )}
+                <button
+                  type="button"
+                  className="hh-button h-7 text-[11px]"
+                  disabled={historyClearable === 0 || clearingHistory}
+                  onClick={() => void clearHistory()}
+                >
+                  {clearingHistory ? <Loader2 size={12} className="animate-spin" /> : <Trash2 size={12} />}
+                  Limpar histórico
+                </button>
+              </div>
+            )}
+            {toolbarSearchVisible && (
+              <SearchForm
+                compact
+                request={request}
+                categories={categories.data?.length ? categories.data : categoryOptions}
+                locations={locations.data ?? []}
+                preview={preview.data}
+                running={running}
+                orientation="horizontal"
+                onChange={setRequest}
+                onSubmit={() => void startSearch()}
+                onCancel={() => {
+                  if (runId != null) void api.cancel(runId);
+                }}
+              />
             )}
           </div>
           <ResultsPane ads={ads} onFavorite={(ad) => favorite.mutate(ad)} />
@@ -523,7 +589,7 @@ function menuAsideClass(open: boolean, vertical: boolean): string {
     "menu-scroll min-w-0 shrink-0 bg-[var(--hh-panel)] transition-[width,height] duration-150",
     vertical ? "overflow-x-hidden overflow-y-auto" : "overflow-auto",
   );
-  if (!open) return cn(base, vertical ? "hh-sidebar hidden lg:block" : "block");
+  if (!open) return cn(base, vertical ? "hh-sidebar w-0 overflow-hidden border-0" : "h-0 shrink-0 overflow-hidden border-0");
   if (vertical) {
     return `${base} hh-sidebar max-h-[46vh] w-full border-b border-[var(--hh-border)] lg:max-h-none lg:min-h-0 lg:self-stretch lg:border-r lg:border-b-0`;
   }

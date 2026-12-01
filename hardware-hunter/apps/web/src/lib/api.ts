@@ -37,7 +37,7 @@ export const api = {
   latestRun: () => request<{ id: number } | undefined>("/api/search/latest"),
   cancel: (id: number) => request<{ ok: boolean }>(`/api/search/${id}/cancel`, { method: "POST" }),
   advertisements: (favorite = false) => request<Advertisement[]>(`/api/advertisements?favorite=${favorite}&limit=200`),
-  clearHistory: () => request<{ removed: number }>("/api/history", { method: "DELETE" }),
+  clearHistory: () => request<{ removed: number; kept: number }>("/api/history", { method: "DELETE" }),
   favorite: (id: number) => request<Advertisement>(`/api/advertisements/${id}/favorite`, { method: "POST", body: "{}" }),
   unfavorite: (id: number) => request<void>(`/api/advertisements/${id}/favorite`, { method: "DELETE" }),
   saved: () => request<SavedSearch[]>("/api/saved-searches"),

@@ -160,11 +160,19 @@ export function removeFavorite(id: number): void {
   getDb().prepare("DELETE FROM favorites WHERE advertisement_id = ?").run(id);
 }
 
-export function clearHistory(): number {
-  const result = getDb()
-    .prepare("DELETE FROM advertisements WHERE id NOT IN (SELECT advertisement_id FROM favorites)")
+export function clearHistory(): { removed: number; kept: number } {
+  const db = getDb();
+  const kept = (db.prepare("SELECT COUNT(*) AS c FROM favorites").get() as { c: number }).c;
+  const result = db
+    .prepare(
+      `DELETE FROM advertisements WHERE id IN (
+        SELECT a.id FROM advertisements a
+        LEFT JOIN favorites f ON f.advertisement_id = a.id
+        WHERE f.advertisement_id IS NULL
+      )`,
+    )
     .run();
-  return result.changes;
+  return { removed: result.changes, kept };
 }
 
 export function dashboardStats(): DashboardStats {

@@ -20,16 +20,13 @@ export function SaveSearchDialog({ items, preferredId, suggestedName, onSave, on
 
   const overwriteReady = mode === "overwrite" && overwriteId != null;
   const createReady = mode === "create" && name.trim().length > 0;
+  const save = (): void => {
+    if (overwriteReady && overwriteId != null) onSave({ kind: "overwrite", id: overwriteId });
+    else if (createReady) onSave({ kind: "create", name: name.trim() });
+  };
 
   return (
-    <form
-      className="space-y-2 rounded-md border border-[var(--hh-border)] bg-[var(--hh-surface)] p-2"
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (overwriteReady && overwriteId != null) onSave({ kind: "overwrite", id: overwriteId });
-        else if (createReady) onSave({ kind: "create", name: name.trim() });
-      }}
-    >
+    <div role="group" aria-label="Salvar pesquisa" className="space-y-2 rounded-md border border-[var(--hh-border)] bg-[var(--hh-surface)] p-2">
       <p className="font-medium">Salvar pesquisa</p>
       <label className="flex items-center gap-2">
         <input
@@ -65,15 +62,21 @@ export function SaveSearchDialog({ items, preferredId, suggestedName, onSave, on
         value={name}
         disabled={mode !== "create"}
         onChange={(event) => setName(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") {
+            event.preventDefault();
+            save();
+          }
+        }}
       />
       <div className="flex gap-1.5">
-        <button type="submit" className="hh-button-primary flex-1 justify-center" disabled={!overwriteReady && !createReady}>
+        <button type="button" className="hh-button-primary flex-1 justify-center" disabled={!overwriteReady && !createReady} onClick={save}>
           Salvar
         </button>
         <button type="button" className="hh-button flex-1 justify-center" onClick={onCancel}>
           Cancelar
         </button>
       </div>
-    </form>
+    </div>
   );
 }

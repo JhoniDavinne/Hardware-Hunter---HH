@@ -101,6 +101,48 @@ a:focus-visible {
   min-width: 0;
 }
 
+select.field,
+select.control {
+  appearance: auto;
+  padding-right: 2rem;
+  background-image: none;
+}
+
+.hh-accordion-panel {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows 180ms ease, opacity 150ms ease;
+}
+
+details[open] > .hh-accordion-panel {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+details[open] > summary .hh-accordion-chevron {
+  transform: rotate(180deg);
+}
+
+.hh-accordion-chevron {
+  transition: transform 180ms ease;
+}
+
+.hh-accordion-panel-inner {
+  min-height: 0;
+  overflow: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hh-accordion-panel {
+    transition: none;
+  }
+
+  .hh-accordion-chevron {
+    transition: none;
+  }
+}
+
 select.control {
   max-width: 100%;
   min-width: 0;
