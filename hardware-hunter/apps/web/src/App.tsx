@@ -6,7 +6,6 @@ import {
   ChevronUp,
   Loader2,
   PanelLeft,
-  PanelTop,
   Power,
   SunMoon,
   Trash2,
@@ -31,7 +30,7 @@ export function App() {
   const queryClient = useQueryClient();
   const [request, setRequest] = useState<SearchRequest>(defaultRequest);
   const [runId, setRunId] = useState<number | null>(readStoredRun);
-  const [savedId, setSavedId] = useState<number | null>(null);
+  const [savedId, setSavedId] = useState<number | null>(readStoredSavedId);
   const [saveOpen, setSaveOpen] = useState(false);
   const [pane, setPane] = useState<Pane>("results");
   const [error, setError] = useState<string | null>(null);
@@ -47,6 +46,7 @@ export function App() {
   const [exited, setExited] = useState(false);
   const notifiedRun = useRef<number | null>(null);
   const restoredRun = useRef(false);
+  const restoredSavedSearch = useRef(false);
 
   useEffect(() => {
     if (restoredRun.current || runId != null) return;
@@ -93,6 +93,27 @@ export function App() {
     if (runId == null) localStorage.removeItem("hh-run");
     else localStorage.setItem("hh-run", String(runId));
   }, [runId]);
+
+  useEffect(() => {
+    if (savedId == null) localStorage.removeItem("hh-saved-search");
+    else localStorage.setItem("hh-saved-search", String(savedId));
+  }, [savedId]);
+
+  useEffect(() => {
+    if (!saved.data) return;
+    if (restoredSavedSearch.current) {
+      if (savedId != null && !saved.data.some((item) => item.id === savedId)) setSavedId(null);
+      return;
+    }
+    restoredSavedSearch.current = true;
+    if (savedId == null) return;
+    const selected = saved.data.find((item) => item.id === savedId);
+    if (!selected) {
+      setSavedId(null);
+      return;
+    }
+    setRequest(selected.request);
+  }, [saved.data, savedId]);
 
   useEffect(() => {
     localStorage.setItem("hh-menu-layout", menuLayout);
@@ -301,11 +322,11 @@ export function App() {
           </div>
           <div className="mx-1 h-5 w-px bg-[var(--hh-border)]" />
           <div className="flex rounded-md border border-[var(--hh-border)] bg-[var(--hh-bg)] p-0.5" aria-label="Posição do painel de busca">
-            <IconButton label="Fixar busca à esquerda" active={vertical} onClick={() => chooseMenu("vertical")}>
-              <PanelLeft size={14} />
-            </IconButton>
-            <IconButton label="Fixar busca no topo" active={!vertical} onClick={() => chooseMenu("horizontal")}>
-              <PanelTop size={14} />
+            <IconButton
+              label={vertical ? "Fixar busca no topo" : "Fixar busca à esquerda"}
+              onClick={() => chooseMenu(vertical ? "horizontal" : "vertical")}
+            >
+              <PanelLeft className={cn("transition-transform duration-300", !vertical && "rotate-90")} size={14} />
             </IconButton>
             <IconButton label={menuOpen ? "Recolher busca" : "Expandir busca"} onClick={() => setMenuOpen((open) => !open)}>
               {vertical ? <ChevronLeft className={cn("transition-transform", !menuOpen && "rotate-180")} size={14} /> : <ChevronUp className={cn("transition-transform", !menuOpen && "rotate-180")} size={14} />}
@@ -438,7 +459,7 @@ export function App() {
               {historyClearNotice}
             </p>
           )}
-          <div className="flex h-8 min-w-0 shrink-0 items-center gap-1 border-b border-[var(--hh-border)] text-xs">
+          <div className="flex h-10 min-w-0 shrink-0 items-center gap-1 border-b border-[var(--hh-border)] px-1 text-xs">
             {(["results", "favorites", "history"] as const).map((item) => (
               <button key={item} type="button" className={cn("relative h-8 px-2.5 text-[var(--hh-muted)] transition-colors hover:text-[var(--hh-text)]", pane === item && "text-[var(--hh-text)] after:absolute after:inset-x-1 after:bottom-0 after:h-0.5 after:bg-amber-500")} onClick={() => setPane(item)}>
                 {item === "results" ? "Resultados" : item === "favorites" ? "Favoritos" : "Histórico"}
@@ -614,6 +635,11 @@ function readStoredRun(): number | null {
   if (!raw) return null;
   const id = Number(raw);
   return Number.isFinite(id) ? id : null;
+}
+
+function readStoredSavedId(): number | null {
+  const id = Number(localStorage.getItem("hh-saved-search"));
+  return Number.isSafeInteger(id) && id > 0 ? id : null;
 }
 
 function readTheme(): ThemeMode {

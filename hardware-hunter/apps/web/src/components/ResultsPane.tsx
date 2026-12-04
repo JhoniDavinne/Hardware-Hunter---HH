@@ -11,6 +11,50 @@ import { compareAds, type LocalSort } from "../lib/sortAds";
 import { AdCard } from "./AdCard";
 
 type ViewMode = "grid" | "list" | "compact";
+const RESULT_PREFERENCES_KEY = "hh-result-preferences-v1";
+
+interface ResultPreferences {
+  sort: LocalSort;
+  text: string;
+  minScore: number;
+  minPrice: number | null;
+  maxPrice: number | null;
+  onlyNew: boolean;
+  onlyFavorite: boolean;
+  activeTag: string;
+}
+
+const defaultResultPreferences: ResultPreferences = {
+  sort: "score",
+  text: "",
+  minScore: 0,
+  minPrice: null,
+  maxPrice: null,
+  onlyNew: false,
+  onlyFavorite: false,
+  activeTag: "",
+};
+
+function readResultPreferences(): ResultPreferences {
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem(RESULT_PREFERENCES_KEY) ?? "null");
+    if (!parsed || typeof parsed !== "object") return defaultResultPreferences;
+    const stored = parsed as Partial<ResultPreferences>;
+    const sorts: LocalSort[] = ["score", "recent", "price_asc", "price_desc", "newest", "oldest"];
+    return {
+      sort: sorts.includes(stored.sort as LocalSort) ? stored.sort as LocalSort : "score",
+      text: typeof stored.text === "string" ? stored.text : "",
+      minScore: typeof stored.minScore === "number" && Number.isFinite(stored.minScore) ? stored.minScore : 0,
+      minPrice: typeof stored.minPrice === "number" && Number.isFinite(stored.minPrice) ? stored.minPrice : null,
+      maxPrice: typeof stored.maxPrice === "number" && Number.isFinite(stored.maxPrice) ? stored.maxPrice : null,
+      onlyNew: typeof stored.onlyNew === "boolean" ? stored.onlyNew : false,
+      onlyFavorite: typeof stored.onlyFavorite === "boolean" ? stored.onlyFavorite : false,
+      activeTag: typeof stored.activeTag === "string" ? stored.activeTag : "",
+    };
+  } catch {
+    return defaultResultPreferences;
+  }
+}
 
 interface ResultsPaneProps {
   ads: Advertisement[];
@@ -20,26 +64,31 @@ interface ResultsPaneProps {
 export function ResultsPane({ ads, onFavorite }: ResultsPaneProps) {
   const parentRef = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<ViewMode>("grid");
-  const [sort, setSort] = useState<LocalSort>("score");
-  const [text, setText] = useState("");
-  const [minScore, setMinScore] = useState(0);
-  const [minPrice, setMinPrice] = useState<number | null>(null);
-  const [maxPrice, setMaxPrice] = useState<number | null>(null);
-  const [onlyNew, setOnlyNew] = useState(false);
-  const [onlyFavorite, setOnlyFavorite] = useState(false);
-  const [activeTag, setActiveTag] = useState("");
+  const [preferences, setPreferences] = useState(readResultPreferences);
+  const { sort, text, minScore, minPrice, maxPrice, onlyNew, onlyFavorite, activeTag } = preferences;
+  const updatePreference = <K extends keyof ResultPreferences,>(key: K, value: ResultPreferences[K]): void => {
+    setPreferences((current) => ({ ...current, [key]: value }));
+  };
   const [draftTag, setDraftTag] = useState("");
   const [tagError, setTagError] = useState("");
   const [deletingTags, setDeletingTags] = useState(false);
   const [columns, setColumns] = useState(5);
   const queryClient = useQueryClient();
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(RESULT_PREFERENCES_KEY, JSON.stringify(preferences));
+    } catch {
+      // Keep the current session usable if browser storage is unavailable.
+    }
+  }, [preferences]);
   const tagCatalog = useQuery({ queryKey: ["tags"], queryFn: () => api.tags() });
   const addTag = useMutation({
     mutationFn: (tag: string) => api.createTag(tag),
     onSuccess: async (rule) => {
       setDraftTag("");
       setTagError("");
-      setActiveTag(rule.tag);
+      updatePreference("activeTag", rule.tag);
       await queryClient.invalidateQueries({ queryKey: ["tags"] });
     },
     onError: (error: Error) => setTagError(error.message),
@@ -47,7 +96,7 @@ export function ResultsPane({ ads, onFavorite }: ResultsPaneProps) {
   const removeTag = useMutation({
     mutationFn: (tag: string) => api.deleteTag(tag),
     onSuccess: async (_result, tag) => {
-      setActiveTag((current) => (current === tag ? "" : current));
+      setPreferences((current) => current.activeTag === tag ? { ...current, activeTag: "" } : current);
       setTagError("");
       await queryClient.invalidateQueries({ queryKey: ["tags"] });
     },
@@ -75,7 +124,9 @@ export function ResultsPane({ ads, onFavorite }: ResultsPaneProps) {
   }, [ads, tagCatalog.data]);
 
   useEffect(() => {
-    if (activeTag && !tags.some((rule) => rule.tag === activeTag)) setActiveTag("");
+    if (activeTag && !tags.some((rule) => rule.tag === activeTag)) {
+      setPreferences((current) => current.activeTag === activeTag ? { ...current, activeTag: "" } : current);
+    }
   }, [activeTag, tags]);
   const visible = useMemo(() => {
     const query = text.trim().toLocaleLowerCase("pt-BR");
@@ -126,16 +177,16 @@ export function ResultsPane({ ads, onFavorite }: ResultsPaneProps) {
       <div className="flex min-w-0 flex-wrap items-center gap-1.5 rounded-md border border-[var(--hh-border)] bg-[var(--hh-surface)] p-1.5">
         <label className="relative min-w-40 flex-1 sm:max-w-56">
           <Search className="pointer-events-none absolute top-1/2 left-2 -translate-y-1/2 text-[var(--hh-muted)]" size={13} />
-          <input className="control w-full pl-7!" aria-label="Filtrar por palavra" placeholder="Filtrar resultados…" value={text} onChange={(event) => setText(event.target.value)} />
+          <input className="control w-full pl-7!" aria-label="Filtrar por palavra" placeholder="Filtrar resultados…" value={text} onChange={(event) => updatePreference("text", event.target.value)} />
           {text && (
-            <button type="button" className="absolute top-1/2 right-1 grid size-6 -translate-y-1/2 place-items-center text-[var(--hh-muted)]" aria-label="Limpar filtro" onClick={() => setText("")}>
+            <button type="button" className="absolute top-1/2 right-1 grid size-6 -translate-y-1/2 place-items-center text-[var(--hh-muted)]" aria-label="Limpar filtro" onClick={() => updatePreference("text", "")}>
               <X size={12} />
             </button>
           )}
         </label>
         <label>
           <span className="sr-only">Ordenação local</span>
-          <select className="control" value={sort} onChange={(event) => setSort(event.target.value as LocalSort)}>
+          <select className="control" value={sort} onChange={(event) => updatePreference("sort", event.target.value as LocalSort)}>
             <option value="score">Maior score</option>
             <option value="recent">Mais recente</option>
             <option value="price_asc">Menor preço</option>
@@ -153,7 +204,7 @@ export function ResultsPane({ ads, onFavorite }: ResultsPaneProps) {
             pattern="[0-9]*"
             value={displayNumber(minScore)}
             onKeyDown={blockNonDigits}
-            onChange={(event) => setMinScore(numberOrZero(event.target.value))}
+            onChange={(event) => updatePreference("minScore", numberOrZero(event.target.value))}
           />
         </label>
         <label className="relative">
@@ -166,7 +217,7 @@ export function ResultsPane({ ads, onFavorite }: ResultsPaneProps) {
             pattern="[0-9]*"
             value={displayNumber(minPrice)}
             onKeyDown={blockNonDigits}
-            onChange={(event) => setMinPrice(numberOrNull(event.target.value))}
+            onChange={(event) => updatePreference("minPrice", numberOrNull(event.target.value))}
           />
         </label>
         <label className="relative">
@@ -179,15 +230,15 @@ export function ResultsPane({ ads, onFavorite }: ResultsPaneProps) {
             pattern="[0-9]*"
             value={displayNumber(maxPrice)}
             onKeyDown={blockNonDigits}
-            onChange={(event) => setMaxPrice(numberOrNull(event.target.value))}
+            onChange={(event) => updatePreference("maxPrice", numberOrNull(event.target.value))}
           />
         </label>
         <label className={cn("hh-button cursor-pointer", onlyNew && "border-amber-500/50 bg-amber-500/10 text-amber-700 dark:text-amber-300")}>
-          <input type="checkbox" checked={onlyNew} onChange={(event) => setOnlyNew(event.target.checked)} />
+          <input type="checkbox" checked={onlyNew} onChange={(event) => updatePreference("onlyNew", event.target.checked)} />
           Novos
         </label>
         <label className={cn("hh-button cursor-pointer", onlyFavorite && "border-amber-500/50 bg-amber-500/10 text-amber-700 dark:text-amber-300")}>
-          <input type="checkbox" checked={onlyFavorite} onChange={(event) => setOnlyFavorite(event.target.checked)} />
+          <input type="checkbox" checked={onlyFavorite} onChange={(event) => updatePreference("onlyFavorite", event.target.checked)} />
           <Star size={12} /> Favoritos
         </label>
         <div className="ml-auto flex shrink-0 rounded-md border border-[var(--hh-border)] bg-[var(--hh-bg)] p-0.5">
@@ -253,7 +304,7 @@ export function ResultsPane({ ads, onFavorite }: ResultsPaneProps) {
         <button
           type="button"
           className={tagButtonClass(activeTag === "")}
-          onClick={() => setActiveTag("")}
+          onClick={() => updatePreference("activeTag", "")}
         >
           Todas as tags
         </button>
@@ -269,7 +320,7 @@ export function ResultsPane({ ads, onFavorite }: ResultsPaneProps) {
                 removeTag.mutate(rule.tag);
                 return;
               }
-              setActiveTag(rule.tag);
+              updatePreference("activeTag", rule.tag);
             }}
           >
             {rule.tag}

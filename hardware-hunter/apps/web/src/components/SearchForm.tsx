@@ -140,17 +140,18 @@ export function SearchForm({
     <form
       className={cn(
         "min-w-0 text-xs",
-        orientation === "horizontal" ? "grid items-start gap-3 lg:grid-cols-2 2xl:grid-cols-3" : "space-y-3",
+        orientation === "horizontal" ? "grid items-start gap-3 lg:grid-cols-2 2xl:grid-cols-3" : "flex flex-col gap-3",
       )}
       onSubmit={(event) => {
         event.preventDefault();
         onSubmit();
       }}
     >
+      <div className={cn("contents", orientation === "horizontal" && "lg:order-1 lg:col-span-1 lg:flex lg:flex-col lg:gap-3 2xl:contents")}>
       <details
         open={criteriaExpanded}
         onToggle={(event) => setCriteriaExpanded(event.currentTarget.open)}
-        className="group min-w-0 rounded-md border border-[var(--hh-border)] bg-[var(--hh-surface)]"
+        className="group order-1 min-w-0 rounded-md border border-[var(--hh-border)] bg-[var(--hh-surface)]"
       >
         <summary className="flex h-8 cursor-pointer list-none items-center gap-2 px-2.5 text-xs font-medium">
           Termo de busca
@@ -215,7 +216,11 @@ export function SearchForm({
         </div>
       </details>
 
-      <details open className="group min-w-0 rounded-md border border-[var(--hh-border)] bg-[var(--hh-surface)]">
+      {savedSearches && <div className="order-3 min-w-0">{savedSearches}</div>}
+      </div>
+
+      <div className={cn("contents", orientation === "horizontal" && "lg:order-2 lg:col-span-1 lg:block 2xl:contents")}>
+      <details open className="group order-2 min-w-0 rounded-md border border-[var(--hh-border)] bg-[var(--hh-surface)]">
         <summary className="flex h-8 cursor-pointer list-none items-center gap-2 px-2.5 text-xs font-medium">
           Filtros e acompanhamento
           <ChevronDown className="hh-accordion-chevron ml-auto" size={13} />
@@ -418,9 +423,9 @@ export function SearchForm({
         </div>
         </div>
       </details>
+      </div>
 
-      {savedSearches && <div className="min-w-0">{savedSearches}</div>}
-      {!actionsInToolbar && <div className={cn("min-w-0", orientation === "horizontal" && "lg:col-span-2 2xl:col-span-3")}>{actionBar}</div>}
+      {!actionsInToolbar && <div className={cn("order-4 min-w-0", orientation === "horizontal" && "lg:col-span-2 2xl:col-span-3")}>{actionBar}</div>}
 
     </form>
   );
