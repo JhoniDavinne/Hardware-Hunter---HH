@@ -10,15 +10,18 @@ import type {
 } from "@shared/types";
 
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/$/, "");
+const ACCESS_KEY = "hh-access";
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`${API_BASE_URL}${path}`, {
     ...init,
     headers: {
       "content-type": "application/json",
+      ...(sessionStorage.getItem(ACCESS_KEY) ? { "x-hh-access": sessionStorage.getItem(ACCESS_KEY)! } : {}),
       ...(init?.headers ?? {}),
     },
   });
+  if (response.status === 401) window.dispatchEvent(new Event("hh-access-denied"));
   if (response.status === 204) return undefined as T;
   const body = (await response.json().catch(() => ({}))) as { error?: string };
   if (!response.ok) throw new Error(body.error ?? `Erro ${response.status}`);
@@ -26,6 +29,11 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
+  verifyAccess: async (code: string): Promise<void> => {
+    const response = await fetch(`${API_BASE_URL}/api/access`, { headers: { "x-hh-access": code } });
+    const body = (await response.json().catch(() => ({}))) as { error?: string };
+    if (!response.ok) throw new Error(body.error ?? "Senha incorreta.");
+  },
   categories: () => request<CategoryOption[]>("/api/categories"),
   locations: () => request<LocationOption[]>("/api/locations"),
   dashboard: () => request<DashboardStats>("/api/dashboard"),
