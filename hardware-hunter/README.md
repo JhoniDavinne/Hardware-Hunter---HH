@@ -22,9 +22,9 @@ docker compose down
 
 `render.yaml` descreve o serviço Node da API e o PostgreSQL gratuito do Render. O banco gratuito expira após 30 dias. A Vercel hospeda apenas o frontend; configure `VITE_API_BASE_URL` no projeto Vercel com a URL pública do serviço Render, sem barra final.
 
-Na máquina local, deixe `VITE_API_BASE_URL` vazio: o Vite encaminha `/api` para `localhost:3000`.
+Na máquina local, deixe `VITE_API_BASE_URL` vazio: o Vite encaminha `/api` para `localhost:3000`. Configure `ACCESS_CODE` como variável secreta no serviço da API no Render; ela protege a plataforma e as rotas da API. Em desenvolvimento local, a tela fica liberada.
 
-Ao iniciar com um banco vazio, o servidor importa automaticamente as seis pesquisas salvas compatíveis com OLX do banco local de referência.
+Ao iniciar, o servidor importa as pesquisas salvas compatíveis com OLX que ainda não existirem no PostgreSQL, preservando as pesquisas já salvas.
 
 ## Comandos
 
