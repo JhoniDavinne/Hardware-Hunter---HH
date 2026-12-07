@@ -4,12 +4,13 @@ WORKDIR /app
 
 COPY package.json package-lock.json ./
 RUN npm ci
+ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
+RUN npx playwright-core install --with-deps chromium
 
 COPY . .
 
 ENV NODE_ENV=development
 ENV PORT=3000
-ENV HH_DATABASE_PATH=/app/data/hardware-hunter.sqlite
 
 EXPOSE 3000 5173
 
