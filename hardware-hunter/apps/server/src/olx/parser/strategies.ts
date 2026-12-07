@@ -1,10 +1,10 @@
 import { load } from "cheerio";
-import { isRecord } from "../../utils/guards";
-import { parsePrice } from "../normalizers/parsePrice";
-import { extractOlxAdvertisementId, isOlxAdUrl, normalizeListingUrl } from "../normalizers/urls";
-import { OLX_SELECTORS } from "../selectors/selectors";
-import { looksLikeAd, mapLooseRecord } from "./mapRecord";
-import type { OlxParserStrategy, ParsedAd } from "./types";
+import { isRecord } from "../../utils/guards.ts";
+import { parsePrice } from "../normalizers/parsePrice.ts";
+import { extractOlxAdvertisementId, isOlxAdUrl, normalizeListingUrl } from "../normalizers/urls.ts";
+import { OLX_SELECTORS } from "../selectors/selectors.ts";
+import { looksLikeAd, mapLooseRecord } from "./mapRecord.ts";
+import type { OlxParserStrategy, ParsedAd } from "./types.ts";
 
 export const nextDataStrategy: OlxParserStrategy = {
   name: "next-data",

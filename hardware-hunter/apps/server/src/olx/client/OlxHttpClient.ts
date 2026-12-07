@@ -1,9 +1,9 @@
-import type { OlxRequestPolicy } from "../config/policy";
-import { DEFAULT_OLX_POLICY } from "../config/policy";
-import { logger } from "../../utils/logger";
-import { delay } from "../../utils/guards";
-import { readPageInBrowser } from "./browserPage";
-import { OlxRefusedError } from "./errors";
+import type { OlxRequestPolicy } from "../config/policy.ts";
+import { DEFAULT_OLX_POLICY } from "../config/policy.ts";
+import { logger } from "../../utils/logger.ts";
+import { delay } from "../../utils/guards.ts";
+import { readPageInBrowser } from "./browserPage.ts";
+import { OlxRefusedError } from "./errors.ts";
 
 export { OlxRefusedError };
 
@@ -11,10 +11,13 @@ const USER_AGENT =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36";
 
 export class OlxHttpClient {
-  constructor(
-    private readonly policy: OlxRequestPolicy = DEFAULT_OLX_POLICY,
-    private readonly fetchImpl: typeof fetch = fetch,
-  ) {}
+  private readonly policy: OlxRequestPolicy;
+  private readonly fetchImpl: typeof fetch;
+
+  constructor(policy: OlxRequestPolicy = DEFAULT_OLX_POLICY, fetchImpl: typeof fetch = fetch) {
+    this.policy = policy;
+    this.fetchImpl = fetchImpl;
+  }
 
   async get(url: string): Promise<string> {
     if (preferBrowser) return readPageInBrowser(url);

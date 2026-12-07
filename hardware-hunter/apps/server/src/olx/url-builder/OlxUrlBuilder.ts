@@ -1,5 +1,5 @@
 import type { OlxSort } from "@shared/types";
-import { OLX_ORIGIN, OLX_PARAMS, OLX_ROOT_CATEGORY, OLX_SORT } from "../config/params";
+import { OLX_ORIGIN, OLX_PARAMS, OLX_ROOT_CATEGORY, OLX_SORT } from "../config/params.ts";
 
 export class OlxUrlBuilder {
   private root = OLX_ROOT_CATEGORY;

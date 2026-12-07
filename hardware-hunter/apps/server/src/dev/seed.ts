@@ -1,7 +1,7 @@
-import { getDb } from "../database/connection";
-import { logger } from "../utils/logger";
-import { seedFixtures } from "./fixtures";
+import { initializeDatabase } from "../database/connection.ts";
+import { logger } from "../utils/logger.ts";
+import { seedFixtures } from "./fixtures.ts";
 
-getDb();
-const count = seedFixtures();
+await initializeDatabase();
+const count = await seedFixtures();
 logger.info(`${count} anúncios de exemplo gravados.`);

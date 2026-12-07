@@ -1,7 +1,7 @@
 import { chromium, type Browser, type BrowserContext } from "playwright-core";
-import { delay } from "../../utils/guards";
-import { logger } from "../../utils/logger";
-import { OlxRefusedError } from "./errors";
+import { delay } from "../../utils/guards.ts";
+import { logger } from "../../utils/logger.ts";
+import { OlxRefusedError } from "./errors.ts";
 
 const CHANNELS = ["chrome", "msedge"] as const;
 const USER_AGENT =

@@ -1,50 +1,47 @@
 import type { SavedSearch, SearchRequest } from "@shared/types";
-import { getDb } from "../database/connection";
+import { query } from "../database/connection.ts";
 
-export function listSavedSearches(): SavedSearch[] {
-  const rows = getDb().prepare("SELECT * FROM saved_searches ORDER BY updated_at DESC").all() as SavedRow[];
+export async function listSavedSearches(): Promise<SavedSearch[]> {
+  const { rows } = await query<SavedRow>("SELECT * FROM saved_searches ORDER BY updated_at DESC");
   return rows.map(mapSaved);
 }
 
-export function getSavedSearch(id: number): SavedSearch | undefined {
-  const row = getDb().prepare("SELECT * FROM saved_searches WHERE id = ?").get(id) as SavedRow | undefined;
-  return row ? mapSaved(row) : undefined;
+export async function getSavedSearch(id: number): Promise<SavedSearch | undefined> {
+  const { rows } = await query<SavedRow>("SELECT * FROM saved_searches WHERE id = ?", [id]);
+  return rows[0] ? mapSaved(rows[0]) : undefined;
 }
 
-export function createSavedSearch(name: string, request: SearchRequest): SavedSearch {
+export async function createSavedSearch(name: string, request: SearchRequest): Promise<SavedSearch> {
   const now = new Date().toISOString();
-  const result = getDb()
-    .prepare(
-      `INSERT INTO saved_searches (
-        name, query, categories, location, min_price, max_price, advertiser_type, olx_sort,
-        required_keywords, keywords, excluded_keywords, minimum_score, benefit, result_limit,
-        required_mode, exclusion_mode, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    )
-    .run(...savedValues(name, request), now, now);
-  const created = getSavedSearch(Number(result.lastInsertRowid));
-  if (!created) throw new Error("Não foi possível salvar a pesquisa.");
-  return created;
+  const values = savedValues(name, request);
+  const { rows } = await query<SavedRow>(
+    `INSERT INTO saved_searches (
+      name, query, categories, location, min_price, max_price, advertiser_type, olx_sort,
+      required_keywords, keywords, excluded_keywords, minimum_score, benefit, result_limit,
+      required_mode, exclusion_mode, created_at, updated_at
+    ) VALUES (${values.map((_, i) => `$${i + 1}`).join(", ")}, $${values.length + 1}, $${values.length + 2}) RETURNING *`,
+    [...values, now, now],
+  );
+  return mapSaved(rows[0]);
 }
 
-export function updateSavedSearch(id: number, name: string, request: SearchRequest): SavedSearch | undefined {
+export async function updateSavedSearch(id: number, name: string, request: SearchRequest): Promise<SavedSearch | undefined> {
   const now = new Date().toISOString();
-  const result = getDb()
-    .prepare(
-      `UPDATE saved_searches SET
-        name = ?, query = ?, categories = ?, location = ?, min_price = ?, max_price = ?,
-        advertiser_type = ?, olx_sort = ?, required_keywords = ?, keywords = ?, excluded_keywords = ?,
-        minimum_score = ?, benefit = ?, result_limit = ?, required_mode = ?, exclusion_mode = ?, updated_at = ?
-       WHERE id = ?`,
-    )
-    .run(...savedValues(name, request), now, id);
-  if (result.changes === 0) return undefined;
-  return getSavedSearch(id);
+  const values = savedValues(name, request);
+  const assignments = [
+    "name", "query", "categories", "location", "min_price", "max_price", "advertiser_type", "olx_sort",
+    "required_keywords", "keywords", "excluded_keywords", "minimum_score", "benefit", "result_limit", "required_mode", "exclusion_mode",
+  ].map((column, i) => `${column} = $${i + 1}`);
+  const { rows } = await query<SavedRow>(
+    `UPDATE saved_searches SET ${assignments.join(", ")}, updated_at = $${values.length + 1} WHERE id = $${values.length + 2} RETURNING *`,
+    [...values, now, id],
+  );
+  return rows[0] ? mapSaved(rows[0]) : undefined;
 }
 
-export function deleteSavedSearch(id: number): boolean {
-  const result = getDb().prepare("DELETE FROM saved_searches WHERE id = ?").run(id);
-  return result.changes > 0;
+export async function deleteSavedSearch(id: number): Promise<boolean> {
+  const result = await query("DELETE FROM saved_searches WHERE id = ?", [id]);
+  return (result.rowCount ?? 0) > 0;
 }
 
 function savedValues(name: string, request: SearchRequest): unknown[] {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { offerSeenStatus, seenFlag, seenStatusFromFlag } from "./advertisements";
+import { offerSeenStatus, seenFlag, seenStatusFromFlag } from "./advertisements.ts";
 
 describe("offerSeenStatus", () => {
   it("marca a primeira aparição como novo", () => {

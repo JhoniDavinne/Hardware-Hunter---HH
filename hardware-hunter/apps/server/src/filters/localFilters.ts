@@ -1,5 +1,5 @@
 import type { ExclusionMode, LocalFilters, RequiredMode } from "@shared/types";
-import { matchedKeywords } from "../olx/normalizers/matchKeyword";
+import { matchedKeywords } from "../olx/normalizers/matchKeyword.ts";
 
 export interface FilterDecision {
   keep: boolean;

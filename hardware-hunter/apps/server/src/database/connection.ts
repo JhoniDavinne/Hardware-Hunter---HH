@@ -1,33 +1,53 @@
-import { mkdirSync } from "node:fs";
-import path from "node:path";
-import Database from "better-sqlite3";
-import { SCHEMA } from "./schema";
+import { Pool, types, type QueryResultRow } from "pg";
+import { SCHEMA } from "./schema.ts";
 
-let database: Database.Database | null = null;
+types.setTypeParser(20, (value) => Number(value));
 
-export function databasePath(): string {
-  return path.resolve(process.env.HH_DATABASE_PATH ?? path.join(process.cwd(), "data", "hardware-hunter.sqlite"));
+let pool: Pool | null = null;
+let initialization: Promise<void> | null = null;
+
+export function getDb(): Pool {
+  if (pool) return pool;
+  const connectionString = process.env.DATABASE_URL;
+  if (!connectionString) throw new Error("DATABASE_URL não configurada para PostgreSQL.");
+  pool = new Pool({
+    connectionString,
+    ssl: process.env.PGSSLMODE === "disable" ? false : { rejectUnauthorized: false },
+    max: Number(process.env.PGPOOL_MAX ?? 5),
+    idleTimeoutMillis: 30_000,
+    connectionTimeoutMillis: 10_000,
+  });
+  return pool;
 }
 
-export function openDatabase(filename = databasePath()): Database.Database {
-  if (filename !== ":memory:") mkdirSync(path.dirname(filename), { recursive: true });
-  const db = new Database(filename);
-  db.pragma("foreign_keys = ON");
-  db.pragma("busy_timeout = 10000");
-  if (filename !== ":memory:") db.pragma("journal_mode = WAL");
-  db.exec(SCHEMA);
-  const columns = db.prepare("PRAGMA table_info(advertisements)").all() as Array<{ name: string }>;
-  if (!columns.some((column) => column.name === "neighbourhood")) {
-    db.exec("ALTER TABLE advertisements ADD COLUMN neighbourhood TEXT");
+export async function query<T extends QueryResultRow = QueryResultRow>(sql: string, values: unknown[] = []) {
+  const placeholders: string[] = [];
+  const statement = sql.replace(/\?/g, () => {
+    placeholders.push(`$${placeholders.length + 1}`);
+    return placeholders.at(-1)!;
+  });
+  return getDb().query<T>(statement, values);
+}
+
+export async function initializeDatabase(): Promise<void> {
+  if (!initialization) {
+    initialization = (async () => {
+      await getDb().query(SCHEMA);
+      await getDb().query("ALTER TABLE advertisements ADD COLUMN IF NOT EXISTS neighbourhood TEXT");
+    })().catch((error: unknown) => {
+      initialization = null;
+      throw error;
+    });
   }
-  return db;
+  await initialization;
 }
 
-export function getDb(): Database.Database {
-  if (!database) database = openDatabase();
-  return database;
+export async function closeDatabase(): Promise<void> {
+  if (pool) await pool.end();
+  pool = null;
+  initialization = null;
 }
 
-export function setDbForTests(db: Database.Database): void {
-  database = db;
+export function setDbForTests(_db: unknown): void {
+  throw new Error("Os testes precisam de um PostgreSQL configurado em DATABASE_URL.");
 }

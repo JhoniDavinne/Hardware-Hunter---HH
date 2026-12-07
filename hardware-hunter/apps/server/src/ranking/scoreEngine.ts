@@ -1,7 +1,7 @@
 import type { ScoreComponent, ScoreResult } from "@shared/types";
-import { textContainsKeyword } from "../olx/normalizers/matchKeyword";
-import { normalizeText } from "../olx/normalizers/normalizeText";
-import { CATEGORY_SCORE, EXCLUSION_PENALTY, SCORE_RULES } from "./scoreRules";
+import { textContainsKeyword } from "../olx/normalizers/matchKeyword.ts";
+import { normalizeText } from "../olx/normalizers/normalizeText.ts";
+import { CATEGORY_SCORE, EXCLUSION_PENALTY, SCORE_RULES } from "./scoreRules.ts";
 
 export interface ScoreInput {
   title: string;

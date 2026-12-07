@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { openDatabase, setDbForTests } from "../database/connection";
-import { tagFromInput } from "../ranking/tagRules";
-import { clearTagRuleCache, createTagRule, deleteTagRule, listTagRules } from "./tagRules";
+import { openDatabase, setDbForTests } from "../database/connection.ts";
+import { tagFromInput } from "../ranking/tagRules.ts";
+import { clearTagRuleCache, createTagRule, deleteTagRule, listTagRules } from "./tagRules.ts";
 
 afterEach(() => {
   clearTagRuleCache();

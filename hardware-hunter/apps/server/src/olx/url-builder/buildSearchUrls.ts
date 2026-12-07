@@ -1,7 +1,7 @@
 import type { OlxFilters, SearchRequest, UrlPreview } from "@shared/types";
-import { OLX_ADVERTISER } from "../config/params";
-import { resolveLocation } from "../config/locations";
-import { OlxUrlBuilder } from "./OlxUrlBuilder";
+import { OLX_ADVERTISER } from "../config/params.ts";
+import { resolveLocation } from "../config/locations.ts";
+import { OlxUrlBuilder } from "./OlxUrlBuilder.ts";
 
 export function resolveBenefit(filters: OlxFilters): { value: number | null; notice?: string } {
   const values = [filters.benefit, ...(filters.benefits ?? [])].filter(

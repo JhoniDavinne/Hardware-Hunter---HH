@@ -1,4 +1,4 @@
-import { normalizeText } from "./normalizeText";
+import { normalizeText } from "./normalizeText.ts";
 
 const patternCache = new Map<string, RegExp>();
 

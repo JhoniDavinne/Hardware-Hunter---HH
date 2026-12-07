@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { normalizeText } from "./normalizeText";
+import { normalizeText } from "./normalizeText.ts";
 
 describe("normalizeText", () => {
   it("remove acento e pontuação sem quebrar o modelo", () => {

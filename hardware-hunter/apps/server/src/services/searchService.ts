@@ -1,20 +1,20 @@
 import type { RunMetrics, SearchProgress, SearchRequest, UrlPreview } from "@shared/types";
-import { OlxHttpClient, OlxRefusedError } from "../olx/client/OlxHttpClient";
-import { matchesSelectedCategories, selectedCategorySlugs, subcategoryFromAdUrl } from "../olx/config/categories";
-import { DEFAULT_OLX_POLICY, type OlxRequestPolicy } from "../olx/config/policy";
-import { resolveLocation } from "../olx/config/locations";
-import { OlxSearchPageParser } from "../olx/parser/OlxSearchPageParser";
-import type { ParsedAd } from "../olx/parser/types";
-import { buildSearchUrls } from "../olx/url-builder/buildSearchUrls";
-import { decideLocalFilters } from "../filters/localFilters";
-import { dedupeByExternalId } from "../ranking/dedupe";
-import { calculateOpportunityScore } from "../ranking/scoreEngine";
-import { buildTags } from "../ranking/tagEngine";
-import { upsertAdvertisement } from "../repositories/advertisements";
-import { listTagRules } from "../repositories/tagRules";
-import { createRun, finishRun, getRunStatus, linkRunAd, updateRunProgress } from "../repositories/searchRuns";
-import { delay } from "../utils/guards";
-import { logger } from "../utils/logger";
+import { OlxHttpClient, OlxRefusedError } from "../olx/client/OlxHttpClient.ts";
+import { matchesSelectedCategories, selectedCategorySlugs, subcategoryFromAdUrl } from "../olx/config/categories.ts";
+import { DEFAULT_OLX_POLICY, type OlxRequestPolicy } from "../olx/config/policy.ts";
+import { resolveLocation } from "../olx/config/locations.ts";
+import { OlxSearchPageParser } from "../olx/parser/OlxSearchPageParser.ts";
+import type { ParsedAd } from "../olx/parser/types.ts";
+import { buildSearchUrls } from "../olx/url-builder/buildSearchUrls.ts";
+import { decideLocalFilters } from "../filters/localFilters.ts";
+import { dedupeByExternalId } from "../ranking/dedupe.ts";
+import { calculateOpportunityScore } from "../ranking/scoreEngine.ts";
+import { buildTags } from "../ranking/tagEngine.ts";
+import { upsertAdvertisement } from "../repositories/advertisements.ts";
+import { listTagRules } from "../repositories/tagRules.ts";
+import { createRun, finishRun, getRunStatus, linkRunAd, updateRunProgress } from "../repositories/searchRuns.ts";
+import { delay } from "../utils/guards.ts";
+import { logger } from "../utils/logger.ts";
 
 interface Counters {
   collected: number;
@@ -28,20 +28,25 @@ interface Counters {
 }
 
 export class SearchService {
-  constructor(
-    private readonly client = new OlxHttpClient(),
-    private readonly parser = new OlxSearchPageParser(),
-    private readonly policy: OlxRequestPolicy = DEFAULT_OLX_POLICY,
-  ) {}
+  private readonly client: OlxHttpClient;
+  private readonly parser: OlxSearchPageParser;
+  private readonly policy: OlxRequestPolicy;
 
-  start(request: SearchRequest, savedSearchId: number | null = null): { id: number; preview: UrlPreview } {
+  constructor(client = new OlxHttpClient(), parser = new OlxSearchPageParser(), policy: OlxRequestPolicy = DEFAULT_OLX_POLICY) {
+    this.client = client;
+    this.parser = parser;
+    this.policy = policy;
+  }
+
+  async start(request: SearchRequest, savedSearchId: number | null = null): Promise<{ id: number; preview: UrlPreview }> {
     selectedCategorySlugs(request.categories);
     const preview = buildSearchUrls(request, 1);
-    const id = createRun(savedSearchId, request.resultLimit);
-    void this.execute(id, request).catch((error: unknown) => {
+    const id = await createRun(savedSearchId, request.resultLimit);
+    const execution = this.execute(id, request).catch(async (error: unknown) => {
       logger.error("busca falhou", error);
-      finishRun(id, "failed", null, readablePageError(error));
+      await finishRun(id, "failed", null, readablePageError(error));
     });
+    void execution;
     return { id, preview };
   }
 
@@ -82,7 +87,7 @@ export class SearchService {
     let errorStreak = 0;
 
     while (counters.collected < request.resultLimit) {
-      if (getRunStatus(id) !== "running") return;
+      if (await getRunStatus(id) !== "running") return;
       const url = buildSearchUrls(request, page).urls[0];
       if (!url) break;
       progress.currentCategory = "informatica";
@@ -114,7 +119,7 @@ export class SearchService {
             seen.add(ad.externalId);
             counters.uniqueAds += 1;
             if (counters.collected >= request.resultLimit) break;
-            this.keepAd(id, ad, request, selectedSlugs, location?.state ?? null, counters);
+            await this.keepAd(id, ad, request, selectedSlugs, location?.state ?? null, counters);
           }
         }
       } catch (error) {
@@ -131,15 +136,15 @@ export class SearchService {
       }
 
       counters.pagesCompleted += 1;
-      this.publish(id, progress, counters);
+      await this.publish(id, progress, counters);
       if (listingEnded || counters.collected >= request.resultLimit) break;
       page += 1;
       await delay(this.policy.requestDelayMs);
     }
 
-    if (getRunStatus(id) !== "running") return;
+    if (await getRunStatus(id) !== "running") return;
     if (refused.error) {
-      finishRun(id, "failed", null, refused.error.message);
+      await finishRun(id, "failed", null, refused.error.message);
       return;
     }
 
@@ -155,18 +160,18 @@ export class SearchService {
       highScore: counters.highScore,
     };
     const message = counters.collected === 0 ? progress.message : null;
-    finishRun(id, "finished", metrics, message);
+    await finishRun(id, "finished", metrics, message);
     logger.info("busca finalizada", id, `${metrics.durationMs}ms`, metrics.afterFilters);
   }
 
-  private keepAd(
+  private async keepAd(
     runId: number,
     ad: ParsedAd,
     request: SearchRequest,
     selectedSlugs: string[],
     fallbackState: string | null,
     counters: Counters,
-  ): void {
+  ): Promise<void> {
     if (!matchesSelectedCategories(ad.url, selectedSlugs)) return;
 
     const subcategory = subcategoryFromAdUrl(ad.url);
@@ -185,7 +190,7 @@ export class SearchService {
     });
     if (score.total < request.filters.minimumScore) return;
 
-    const saved = upsertAdvertisement({
+    const saved = await upsertAdvertisement({
       externalId: ad.externalId,
       title: ad.title,
       price: ad.price,
@@ -201,24 +206,24 @@ export class SearchService {
       ...(ad.rawText ? { rawText: ad.rawText } : {}),
       score: score.total,
       scoreBreakdown: score,
-      tags: buildTags(ad.title, ad.rawText, listTagRules()),
+      tags: buildTags(ad.title, ad.rawText, await listTagRules()),
       matchedKeywords: decision.matchedKeywords,
       matchedRequiredKeywords: decision.matchedRequiredKeywords,
       matchedExcludedKeywords: decision.matchedExcludedKeywords,
     });
-    linkRunAd(runId, saved.id, saved.seenStatus, score.total);
+    await linkRunAd(runId, saved.id, saved.seenStatus, score.total);
     counters.collected += 1;
     if (saved.seenStatus !== "seen") counters.newAds += 1;
     if (score.total >= 80) counters.highScore += 1;
   }
 
-  private publish(id: number, progress: SearchProgress, counters: Counters): void {
+  private async publish(id: number, progress: SearchProgress, counters: Counters): Promise<void> {
     progress.currentPage = counters.pagesCompleted;
     progress.adsCollected = counters.collected;
     progress.newAds = counters.newAds;
     progress.duplicates = counters.duplicates;
     progress.errors = counters.errors;
-    updateRunProgress(id, progress);
+    await updateRunProgress(id, progress);
   }
 }
 

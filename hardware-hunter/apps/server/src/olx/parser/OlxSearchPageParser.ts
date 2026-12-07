@@ -1,6 +1,6 @@
-import { logger } from "../../utils/logger";
-import { enrichFromCards, parserStrategies } from "./strategies";
-import type { ParseContext, ParseOutcome } from "./types";
+import { logger } from "../../utils/logger.ts";
+import { enrichFromCards, parserStrategies } from "./strategies.ts";
+import type { ParseContext, ParseOutcome } from "./types.ts";
 
 export class OlxSearchPageParser {
   parse(html: string, context: ParseContext = {}): ParseOutcome {

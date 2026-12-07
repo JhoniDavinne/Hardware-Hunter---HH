@@ -1,23 +1,23 @@
 import cors from "cors";
-import express, { type NextFunction, type Request, type Response } from "express";
+import express, { type NextFunction, type Request, type RequestHandler, type Response } from "express";
 import { spawn } from "node:child_process";
 import { ZodError } from "zod";
-import { OLX_BENEFITS } from "../olx/config/params";
-import { OLX_CATEGORIES } from "../olx/config/categories";
-import { OLX_LOCATIONS } from "../olx/config/locations";
-import { buildSearchUrls } from "../olx/url-builder/buildSearchUrls";
-import { clearHistory, dashboardStats, getAdvertisement, listAdvertisements, removeFavorite, setFavorite } from "../repositories/advertisements";
+import { OLX_BENEFITS } from "../olx/config/params.ts";
+import { OLX_CATEGORIES } from "../olx/config/categories.ts";
+import { OLX_LOCATIONS } from "../olx/config/locations.ts";
+import { buildSearchUrls } from "../olx/url-builder/buildSearchUrls.ts";
+import { clearHistory, dashboardStats, getAdvertisement, listAdvertisements, removeFavorite, setFavorite } from "../repositories/advertisements.ts";
 import {
   createSavedSearch,
   deleteSavedSearch,
   getSavedSearch,
   listSavedSearches,
   updateSavedSearch,
-} from "../repositories/savedSearches";
-import { cancelRun, getRun, latestRunId } from "../repositories/searchRuns";
-import { createTagRule, deleteTagRule, listTagRules } from "../repositories/tagRules";
-import { searchService } from "../services/searchService";
-import { savedSearchSchema, searchRequestSchema } from "./schema";
+} from "../repositories/savedSearches.ts";
+import { cancelRun, getRun, latestRunId } from "../repositories/searchRuns.ts";
+import { createTagRule, deleteTagRule, listTagRules } from "../repositories/tagRules.ts";
+import { searchService } from "../services/searchService.ts";
+import { savedSearchSchema, searchRequestSchema } from "./schema.ts";
 
 export function createApp(): express.Express {
   const app = express();
@@ -33,29 +33,27 @@ export function createApp(): express.Express {
     setTimeout(stopLauncher, 400);
   });
 
-  app.get("/api/tags", (_req, res) => {
-    res.json(listTagRules());
-  });
+  app.get("/api/tags", asyncRoute(async (_req, res) => res.json(await listTagRules())));
 
-  app.post("/api/tags", (req, res) => {
+  app.post("/api/tags", asyncRoute(async (req, res) => {
     const tag = typeof req.body?.tag === "string" ? req.body.tag : "";
-    const created = createTagRule(tag);
+    const created = await createTagRule(tag);
     if (!created.ok) {
       res.status(created.status).json({ error: created.error });
       return;
     }
     res.status(201).json(created.rule);
-  });
+  }));
 
-  app.delete("/api/tags/:tag", (req, res) => {
+  app.delete("/api/tags/:tag", asyncRoute(async (req, res) => {
     const raw = Array.isArray(req.params.tag) ? req.params.tag[0] : req.params.tag;
     const tag = decodeURIComponent(raw ?? "");
-    if (!deleteTagRule(tag)) {
+    if (!await deleteTagRule(tag)) {
       res.status(404).json({ error: "Tag não encontrada." });
       return;
     }
     res.status(204).end();
-  });
+  }));
 
   app.get("/api/categories", (_req, res) => {
     res.json(OLX_CATEGORIES.map(({ id, slug, label }) => ({ id, slug, label })));
@@ -69,9 +67,7 @@ export function createApp(): express.Express {
     res.json(OLX_BENEFITS);
   });
 
-  app.get("/api/dashboard", (_req, res) => {
-    res.json(dashboardStats());
-  });
+  app.get("/api/dashboard", asyncRoute(async (_req, res) => res.json(await dashboardStats())));
 
   app.post("/api/url-preview", (req, res) => {
     const parsed = searchRequestSchema.safeParse(req.body);
@@ -83,28 +79,28 @@ export function createApp(): express.Express {
     }
   });
 
-  app.post("/api/search", (req, res) => {
+  app.post("/api/search", asyncRoute(async (req, res) => {
     const parsed = searchRequestSchema.safeParse(req.body);
     if (!parsed.success) return invalid(res, parsed.error);
     try {
-      res.status(202).json(searchService.start(parsed.data));
+      res.status(202).json(await searchService.start(parsed.data));
     } catch (error) {
       res.status(400).json({ error: error instanceof Error ? error.message : "Pedido inválido." });
     }
-  });
+  }));
 
-  app.get("/api/search/latest", (_req, res) => {
-    const id = latestRunId();
+  app.get("/api/search/latest", asyncRoute(async (_req, res) => {
+    const id = await latestRunId();
     if (id == null) {
       res.status(204).end();
       return;
     }
     res.json({ id });
-  });
+  }));
 
-  app.get("/api/search/:id", (req, res) => {
+  app.get("/api/search/:id", asyncRoute(async (req, res) => {
     const id = numberParam(req.params.id);
-    const found = id == null ? undefined : getRun(id);
+    const found = id == null ? undefined : await getRun(id);
     if (!found) {
       res.status(404).json({ error: "Busca não encontrada." });
       return;
@@ -120,74 +116,72 @@ export function createApp(): express.Express {
         highScore,
       },
     });
-  });
+  }));
 
-  app.post("/api/search/:id/cancel", (req, res) => {
+  app.post("/api/search/:id/cancel", asyncRoute(async (req, res) => {
     const id = numberParam(req.params.id);
-    if (id == null || !cancelRun(id)) {
+    if (id == null || !await cancelRun(id)) {
       res.status(404).json({ error: "Busca não encontrada ou já encerrada." });
       return;
     }
     res.json({ ok: true });
-  });
+  }));
 
-  app.delete("/api/history", (_req, res) => {
+  app.delete("/api/history", asyncRoute(async (_req, res) => {
     try {
-      res.json(clearHistory());
+      res.json(await clearHistory());
     } catch (error) {
       const message = error instanceof Error ? error.message : "Falha ao limpar o histórico.";
       res.status(500).json({ error: message });
     }
-  });
+  }));
 
-  app.get("/api/advertisements", (req, res) => {
+  app.get("/api/advertisements", asyncRoute(async (req, res) => {
     const favorite = req.query.favorite === "true";
     const limit = Math.min(500, Math.max(1, Number(req.query.limit ?? 100) || 100));
-    res.json(listAdvertisements({ favorite, limit }));
-  });
+    res.json(await listAdvertisements({ favorite, limit }));
+  }));
 
-  app.get("/api/advertisements/:id", (req, res) => {
+  app.get("/api/advertisements/:id", asyncRoute(async (req, res) => {
     const id = numberParam(req.params.id);
-    const ad = id == null ? undefined : getAdvertisement(id);
+    const ad = id == null ? undefined : await getAdvertisement(id);
     if (!ad) {
       res.status(404).json({ error: "Anúncio não encontrado." });
       return;
     }
     res.json(ad);
-  });
+  }));
 
-  app.post("/api/advertisements/:id/favorite", (req, res) => {
+  app.post("/api/advertisements/:id/favorite", asyncRoute(async (req, res) => {
     const id = numberParam(req.params.id);
-    if (id == null || !getAdvertisement(id)) {
+    if (id == null || !await getAdvertisement(id)) {
       res.status(404).json({ error: "Anúncio não encontrado." });
       return;
     }
     const notes = typeof req.body?.notes === "string" ? req.body.notes.slice(0, 500) : undefined;
-    setFavorite(id, notes);
-    res.json(getAdvertisement(id));
-  });
+    await setFavorite(id, notes);
+    res.json(await getAdvertisement(id));
+  }));
 
-  app.delete("/api/advertisements/:id/favorite", (req, res) => {
+  app.delete("/api/advertisements/:id/favorite", asyncRoute(async (req, res) => {
     const id = numberParam(req.params.id);
     if (id == null) {
       res.status(404).json({ error: "Anúncio não encontrado." });
       return;
     }
-    removeFavorite(id);
+    await removeFavorite(id);
     res.status(204).end();
-  });
+  }));
 
-  app.get("/api/saved-searches", (_req, res) => {
-    res.json(listSavedSearches());
-  });
+  app.get("/api/saved-searches", asyncRoute(async (_req, res) => res.json(await listSavedSearches())));
 
-  app.post("/api/saved-searches", (req, res) => {
+  app.post("/api/saved-searches", asyncRoute(async (req, res) => {
     const parsed = savedSearchSchema.safeParse(req.body);
     if (!parsed.success) return invalid(res, parsed.error);
-    res.status(201).json(createSavedSearch(parsed.data.name, parsed.data.request));
-  });
+    res.status(201).json(await createSavedSearch(parsed.data.name, parsed.data.request));
+  }));
 
-  app.put("/api/saved-searches/:id", (req, res) => {
+  app.put("/api/saved-searches/:id", asyncRoute(async (req, res) => {
     const id = numberParam(req.params.id);
     const parsed = savedSearchSchema.safeParse(req.body);
     if (id == null) {
@@ -195,32 +189,32 @@ export function createApp(): express.Express {
       return;
     }
     if (!parsed.success) return invalid(res, parsed.error);
-    const updated = updateSavedSearch(id, parsed.data.name, parsed.data.request);
+    const updated = await updateSavedSearch(id, parsed.data.name, parsed.data.request);
     if (!updated) {
       res.status(404).json({ error: "Pesquisa não encontrada." });
       return;
     }
     res.json(updated);
-  });
+  }));
 
-  app.delete("/api/saved-searches/:id", (req, res) => {
+  app.delete("/api/saved-searches/:id", asyncRoute(async (req, res) => {
     const id = numberParam(req.params.id);
-    if (id == null || !deleteSavedSearch(id)) {
+    if (id == null || !await deleteSavedSearch(id)) {
       res.status(404).json({ error: "Pesquisa não encontrada." });
       return;
     }
     res.status(204).end();
-  });
+  }));
 
-  app.post("/api/saved-searches/:id/run", (req, res) => {
+  app.post("/api/saved-searches/:id/run", asyncRoute(async (req, res) => {
     const id = numberParam(req.params.id);
-    const saved = id == null ? undefined : getSavedSearch(id);
+    const saved = id == null ? undefined : await getSavedSearch(id);
     if (!saved) {
       res.status(404).json({ error: "Pesquisa não encontrada." });
       return;
     }
-    res.status(202).json(searchService.start(saved.request, saved.id));
-  });
+    res.status(202).json(await searchService.start(saved.request, saved.id));
+  }));
 
   app.use((error: unknown, _req: Request, res: Response, _next: NextFunction) => {
     const message = error instanceof Error ? error.message : "Erro interno.";
@@ -228,6 +222,10 @@ export function createApp(): express.Express {
   });
 
   return app;
+}
+
+function asyncRoute(handler: RequestHandler): RequestHandler {
+  return (req, res, next) => Promise.resolve(handler(req, res, next)).catch(next);
 }
 
 function numberParam(value: string | string[] | undefined): number | null {

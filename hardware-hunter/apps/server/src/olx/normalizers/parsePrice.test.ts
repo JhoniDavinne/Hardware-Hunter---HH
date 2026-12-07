@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parsePrice } from "./parsePrice";
+import { parsePrice } from "./parsePrice.ts";
 
 describe("parsePrice", () => {
   it("lê reais, milhar e número puro", () => {

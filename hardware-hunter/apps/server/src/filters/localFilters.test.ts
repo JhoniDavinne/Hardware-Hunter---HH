@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { LocalFilters } from "@shared/types";
-import { decideLocalFilters, matchesRequired } from "./localFilters";
+import { decideLocalFilters, matchesRequired } from "./localFilters.ts";
 
 const filters: LocalFilters = {
   keywords: ["defeito"],

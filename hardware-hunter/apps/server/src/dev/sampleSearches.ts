@@ -1,7 +1,7 @@
 import type { SearchRequest } from "@shared/types";
-import { OlxHttpClient } from "../olx/client/OlxHttpClient";
-import { OlxSearchPageParser } from "../olx/parser/OlxSearchPageParser";
-import { buildSearchUrls } from "../olx/url-builder/buildSearchUrls";
+import { OlxHttpClient } from "../olx/client/OlxHttpClient.ts";
+import { OlxSearchPageParser } from "../olx/parser/OlxSearchPageParser.ts";
+import { buildSearchUrls } from "../olx/url-builder/buildSearchUrls.ts";
 
 const filters: SearchRequest["filters"] = {
   keywords: [],

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { dedupeByExternalId } from "./dedupe";
-import { calculateOpportunityScore } from "./scoreEngine";
-import { buildTags } from "./tagEngine";
+import { dedupeByExternalId } from "./dedupe.ts";
+import { calculateOpportunityScore } from "./scoreEngine.ts";
+import { buildTags } from "./tagEngine.ts";
 
 describe("tagEngine", () => {
   it("marca placa-mãe e defeito implícito", () => {

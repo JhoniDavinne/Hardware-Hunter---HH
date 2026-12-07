@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { extractOlxAdvertisementId } from "./urls";
+import { extractOlxAdvertisementId } from "./urls.ts";
 
 describe("extractOlxAdvertisementId", () => {
   it("extrai o id numérico do final da URL", () => {

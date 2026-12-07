@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { OlxSearchPageParser } from "./OlxSearchPageParser";
+import { OlxSearchPageParser } from "./OlxSearchPageParser.ts";
 
 const html = `<!doctype html><html><head></head><body>
 <script id="__NEXT_DATA__" type="application/json">

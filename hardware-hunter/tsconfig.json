@@ -5,6 +5,7 @@
     "moduleResolution": "bundler",
     "strict": true,
     "noEmit": true,
+    "allowImportingTsExtensions": true,
     "skipLibCheck": true,
     "esModuleInterop": true,
     "allowSyntheticDefaultImports": true,
@@ -18,5 +19,6 @@
     "noFallthroughCasesInSwitch": true,
     "forceConsistentCasingInFileNames": true
   },
-  "include": ["apps/server/src", "shared", "vitest.config.ts"]
+  "include": ["apps/server/src", "shared", "vitest.config.ts"],
+  "exclude": ["apps/server/src/**/*.test.ts"]
 }

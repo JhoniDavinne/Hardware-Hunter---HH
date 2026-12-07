@@ -245,7 +245,7 @@ export function App() {
   const vertical = menuLayout === "vertical";
   const toolbarSearchVisible = !menuOpen || !vertical;
   const sidebar = useResizable({ axis: "x", initial: 336, min: 280, max: 520, storageKey: "hh-sidebar-width" });
-  const topPanel = useResizable({ axis: "y", initial: 240, min: 64, max: 540, storageKey: "hh-panel-height-v2" });
+  const topPanel = useResizable({ axis: "y", initial: 240, min: 120, max: 720, storageKey: "hh-panel-height-v2" });
 
   function chooseMenu(layout: MenuLayout): void {
     setMenuLayout(layout);
@@ -260,7 +260,7 @@ export function App() {
   const asideStyle: CSSProperties | undefined = menuOpen
     ? vertical
       ? ({ "--hh-sidebar-size": `${sidebar.size}px` } as CSSProperties)
-      : { maxHeight: topPanel.size }
+      : ({ "--hh-panel-size": `${topPanel.size}px` } as CSSProperties)
     : vertical
       ? ({ "--hh-sidebar-size": "0px" } as CSSProperties)
       : undefined;
@@ -438,18 +438,18 @@ export function App() {
           role="separator"
           aria-label="Redimensionar painel de busca"
           aria-orientation={vertical ? "vertical" : "horizontal"}
-          aria-valuemin={vertical ? 280 : 64}
-          aria-valuemax={vertical ? 520 : 540}
+          aria-valuemin={vertical ? 280 : 120}
+          aria-valuemax={vertical ? 520 : 720}
           aria-valuenow={vertical ? sidebar.size : topPanel.size}
           title="Arraste para redimensionar; use as setas pelo teclado; clique duas vezes para recolher"
           className={cn(
             "group relative z-20 hidden shrink-0 touch-none lg:block",
-            vertical ? "w-1 cursor-col-resize" : "h-1 cursor-row-resize",
+            vertical ? "w-2 cursor-col-resize" : "h-2 cursor-row-resize",
             (vertical ? sidebar.resizing : topPanel.resizing) && "bg-amber-500/40",
           )}
           onDoubleClick={() => setMenuOpen((open) => !open)}
         >
-          <span className={cn("absolute bg-transparent transition-colors group-hover:bg-amber-500/60", vertical ? "inset-y-0 -left-px w-0.5" : "inset-x-0 -top-px h-0.5")} />
+          <span className={cn("absolute rounded-full bg-[var(--hh-muted)]/50 transition-colors group-hover:bg-amber-500", vertical ? "inset-y-1/2 left-1/2 h-8 w-1 -translate-x-1/2 -translate-y-1/2" : "inset-x-1/2 top-1/2 h-1 w-12 -translate-x-1/2 -translate-y-1/2", (vertical ? sidebar.resizing : topPanel.resizing) && "bg-amber-500")} />
         </button>
         <main className="flex min-h-0 min-w-0 flex-1 flex-col gap-2 overflow-hidden p-3">
           {error && <p className="rounded-md border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-600 dark:text-red-300">{error}</p>}
@@ -614,7 +614,7 @@ function menuAsideClass(open: boolean, vertical: boolean): string {
   if (vertical) {
     return `${base} hh-sidebar max-h-[46vh] w-full border-b border-[var(--hh-border)] lg:max-h-none lg:min-h-0 lg:self-stretch lg:border-r lg:border-b-0`;
   }
-  return `${base} w-full border-b border-[var(--hh-border)]`;
+    return `${base} w-full border-b border-[var(--hh-border)] lg:h-[var(--hh-panel-size)] lg:max-h-[70vh]`;
 }
 
 async function storeSavedSearch(

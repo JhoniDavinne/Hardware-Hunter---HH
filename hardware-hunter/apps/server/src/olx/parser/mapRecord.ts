@@ -1,8 +1,8 @@
 import type { AdvertiserType } from "@shared/types";
-import { isRecord } from "../../utils/guards";
-import { parsePrice } from "../normalizers/parsePrice";
-import { extractOlxAdvertisementId, isOlxAdUrl, normalizeListingUrl } from "../normalizers/urls";
-import type { ParsedAd } from "./types";
+import { isRecord } from "../../utils/guards.ts";
+import { parsePrice } from "../normalizers/parsePrice.ts";
+import { extractOlxAdvertisementId, isOlxAdUrl, normalizeListingUrl } from "../normalizers/urls.ts";
+import type { ParsedAd } from "./types.ts";
 
 export function mapLooseRecord(record: Record<string, unknown>): ParsedAd | null {
   const title = firstString(record, ["subject", "title", "name"]);

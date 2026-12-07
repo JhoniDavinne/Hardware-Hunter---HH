@@ -1,6 +1,6 @@
 export const SCHEMA = `
 CREATE TABLE IF NOT EXISTS advertisements (
-  id INTEGER PRIMARY KEY,
+  id BIGSERIAL PRIMARY KEY,
   external_id TEXT NOT NULL UNIQUE,
   title TEXT NOT NULL,
   price REAL,
@@ -27,15 +27,15 @@ CREATE TABLE IF NOT EXISTS advertisements (
 );
 
 CREATE TABLE IF NOT EXISTS favorites (
-  id INTEGER PRIMARY KEY,
-  advertisement_id INTEGER NOT NULL UNIQUE,
+  id BIGSERIAL PRIMARY KEY,
+  advertisement_id BIGINT NOT NULL UNIQUE,
   notes TEXT,
   created_at TEXT NOT NULL,
   FOREIGN KEY (advertisement_id) REFERENCES advertisements(id) ON DELETE CASCADE
 );
 
 CREATE TABLE IF NOT EXISTS saved_searches (
-  id INTEGER PRIMARY KEY,
+  id BIGSERIAL PRIMARY KEY,
   name TEXT NOT NULL,
   query TEXT NOT NULL,
   categories TEXT NOT NULL,
@@ -57,8 +57,8 @@ CREATE TABLE IF NOT EXISTS saved_searches (
 );
 
 CREATE TABLE IF NOT EXISTS search_runs (
-  id INTEGER PRIMARY KEY,
-  saved_search_id INTEGER,
+  id BIGSERIAL PRIMARY KEY,
+  saved_search_id BIGINT,
   started_at TEXT NOT NULL,
   finished_at TEXT,
   status TEXT NOT NULL,
@@ -85,8 +85,8 @@ CREATE TABLE IF NOT EXISTS tag_rules (
 );
 
 CREATE TABLE IF NOT EXISTS search_run_ads (
-  run_id INTEGER NOT NULL,
-  advertisement_id INTEGER NOT NULL,
+  run_id BIGINT NOT NULL,
+  advertisement_id BIGINT NOT NULL,
   is_new INTEGER NOT NULL,
   score INTEGER NOT NULL,
   PRIMARY KEY (run_id, advertisement_id),

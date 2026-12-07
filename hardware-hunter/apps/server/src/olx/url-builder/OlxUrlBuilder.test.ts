@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { SearchRequest } from "@shared/types";
-import { OlxUrlBuilder } from "./OlxUrlBuilder";
-import { buildSearchUrls } from "./buildSearchUrls";
+import { OlxUrlBuilder } from "./OlxUrlBuilder.ts";
+import { buildSearchUrls } from "./buildSearchUrls.ts";
 
 describe("OlxUrlBuilder", () => {
   it("monta a URL com categoria, estado e filtros nativos", () => {

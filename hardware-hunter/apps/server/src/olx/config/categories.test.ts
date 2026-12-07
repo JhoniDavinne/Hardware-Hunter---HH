@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { matchesSelectedCategories, selectedCategorySlugs, subcategoryFromAdUrl } from "./categories";
+import { matchesSelectedCategories, selectedCategorySlugs, subcategoryFromAdUrl } from "./categories.ts";
 
 describe("subcategoria pela URL do anúncio", () => {
   it("lê o segmento logo depois de informática", () => {

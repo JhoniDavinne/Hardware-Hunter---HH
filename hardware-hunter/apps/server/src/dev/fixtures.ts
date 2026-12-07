@@ -1,6 +1,6 @@
-import { upsertAdvertisement } from "../repositories/advertisements";
-import { calculateOpportunityScore } from "../ranking/scoreEngine";
-import { buildTags } from "../ranking/tagEngine";
+import { upsertAdvertisement } from "../repositories/advertisements.ts";
+import { calculateOpportunityScore } from "../ranking/scoreEngine.ts";
+import { buildTags } from "../ranking/tagEngine.ts";
 
 interface Fixture {
   externalId: string;
@@ -42,7 +42,7 @@ const FIXTURES: Fixture[] = [
   },
 ];
 
-export function seedFixtures(): number {
+export async function seedFixtures(): Promise<number> {
   let count = 0;
   for (const fixture of FIXTURES) {
     const score = calculateOpportunityScore({
@@ -52,7 +52,7 @@ export function seedFixtures(): number {
       desiredKeywords: ["defeito"],
       excludedKeywords: [],
     });
-    upsertAdvertisement({
+    await upsertAdvertisement({
       externalId: fixture.externalId,
       title: fixture.title,
       price: fixture.price,

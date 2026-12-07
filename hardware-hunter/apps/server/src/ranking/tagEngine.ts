@@ -1,5 +1,5 @@
-import { textContainsKeyword } from "../olx/normalizers/matchKeyword";
-import { TAG_RULES, type TagRule } from "./tagRules";
+import { textContainsKeyword } from "../olx/normalizers/matchKeyword.ts";
+import { TAG_RULES, type TagRule } from "./tagRules.ts";
 
 export function buildTags(title: string, rawText = "", rules: TagRule[] = TAG_RULES): string[] {
   const text = `${title}\n${rawText}`;
