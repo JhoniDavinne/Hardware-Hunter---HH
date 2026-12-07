@@ -9,6 +9,7 @@
     "dev:server": "tsx watch --clear-screen=false apps/server/src/index.ts",
     "dev:web": "vite --config apps/web/vite.config.ts",
     "build": "vite build --config apps/web/vite.config.ts",
+    "install:browser": "playwright-core install chromium",
     "start:server": "tsx apps/server/src/index.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.web.json --noEmit",
     "test": "vitest run",

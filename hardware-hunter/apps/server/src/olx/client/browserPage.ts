@@ -56,7 +56,25 @@ async function startBrowser(): Promise<Browser> {
       logger.warn("navegador indisponível", channel, error instanceof Error ? error.message : error);
     }
   }
-  throw lastError instanceof Error ? lastError : new Error("Chrome ou Edge não encontrado.");
+  try {
+    // Use the Playwright-managed Chromium when the machine has no branded browser.
+    // This is the usual case in Linux/WSL and containerized deployments.
+    const launched = await chromium.launch({
+      headless: true,
+      ignoreDefaultArgs: ["--enable-automation"],
+      args: ["--disable-blink-features=AutomationControlled"],
+    });
+    logger.info("listagem lida no Chromium gerenciado pelo Playwright");
+    return launched;
+  } catch (error) {
+    lastError = error;
+  }
+
+  const detail = lastError instanceof Error ? lastError.message : String(lastError ?? "");
+  throw new Error(
+    `Não foi possível iniciar Chrome, Edge ou Chromium. Instale o navegador com "npm run install:browser". ${detail}`,
+    { cause: lastError },
+  );
 }
 
 async function anonymousContext(attempt = 0): Promise<BrowserContext> {
