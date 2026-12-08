@@ -7,6 +7,7 @@ import { OLX_BENEFITS } from "../olx/config/params.ts";
 import { OLX_CATEGORIES } from "../olx/config/categories.ts";
 import { OLX_LOCATIONS } from "../olx/config/locations.ts";
 import { buildSearchUrls } from "../olx/url-builder/buildSearchUrls.ts";
+import { OlxSearchUnavailableError } from "../olx/client/errors.ts";
 import { clearHistory, dashboardStats, getAdvertisement, listAdvertisements, removeFavorite, setFavorite } from "../repositories/advertisements.ts";
 import {
   createSavedSearch,
@@ -104,7 +105,8 @@ export function createApp(): express.Express {
     try {
       res.status(202).json(await searchService.start(parsed.data));
     } catch (error) {
-      res.status(400).json({ error: error instanceof Error ? error.message : "Pedido inválido." });
+      const status = error instanceof OlxSearchUnavailableError ? 503 : 400;
+      res.status(status).json({ error: error instanceof Error ? error.message : "Pedido inválido." });
     }
   }));
 
@@ -237,7 +239,7 @@ export function createApp(): express.Express {
 
   app.use((error: unknown, _req: Request, res: Response, _next: NextFunction) => {
     const message = error instanceof Error ? error.message : "Erro interno.";
-    res.status(500).json({ error: message });
+    res.status(error instanceof OlxSearchUnavailableError ? 503 : 500).json({ error: message });
   });
 
   return app;
