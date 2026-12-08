@@ -2,6 +2,7 @@ import type { OlxRequestPolicy } from "../config/policy.ts";
 import { DEFAULT_OLX_POLICY } from "../config/policy.ts";
 import { logger } from "../../utils/logger.ts";
 import { delay } from "../../utils/guards.ts";
+import { readPageInBrowser } from "./browserPage.ts";
 import { OlxRefusedError } from "./errors.ts";
 
 export { OlxRefusedError };
@@ -19,7 +20,15 @@ export class OlxHttpClient {
   }
 
   async get(url: string): Promise<string> {
-    return this.getByHttp(url);
+    if (preferBrowser) return readPageInBrowser(url);
+    try {
+      return await this.getByHttp(url);
+    } catch (error) {
+      if (!(error instanceof OlxRefusedError)) throw error;
+      preferBrowser = true;
+      logger.warn("o HTTP foi recusado; a listagem segue no Chrome ou Edge instalado");
+      return readPageInBrowser(url);
+    }
   }
 
   private async getByHttp(url: string): Promise<string> {
@@ -58,6 +67,8 @@ export class OlxHttpClient {
     throw lastError instanceof Error ? lastError : new Error("Falha ao buscar a OLX.");
   }
 }
+
+let preferBrowser = false;
 
 function isBlockPage(html: string): boolean {
   const head = html.slice(0, 2500).toLowerCase();

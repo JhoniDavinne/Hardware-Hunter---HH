@@ -5,8 +5,8 @@ services:
       dockerfile: Dockerfile.dev
     init: true
     ports:
-      - "127.0.0.1:3000:3000"
-      - "127.0.0.1:5173:5173"
+      - "3000:3000"
+      - "5173:5173"
     environment:
       PORT: "3000"
       DATABASE_URL: postgres://hunter:hunter@postgres:5432/hunter

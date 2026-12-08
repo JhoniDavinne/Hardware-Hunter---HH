@@ -11,5 +11,5 @@ export const DEFAULT_OLX_POLICY: OlxRequestPolicy = {
   timeoutMs: 15_000,
   retryCount: 2,
   retryDelayMs: 600,
-  requestDelayMs: 1_500,
+  requestDelayMs: 400,
 };

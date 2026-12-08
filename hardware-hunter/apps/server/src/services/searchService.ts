@@ -39,9 +39,6 @@ export class SearchService {
   }
 
   async start(request: SearchRequest, savedSearchId: number | null = null): Promise<{ id: number; preview: UrlPreview }> {
-    if (process.env.NODE_ENV === "production" && process.env.OLX_SEARCH_MODE !== "authorized") {
-      throw new Error("A OLX recusou o servidor web (HTTP 403/429), provavelmente por causa do IP de datacenter. Na tela inicial, conecte ao Docker deste computador para fazer as buscas pela conexão local.");
-    }
     selectedCategorySlugs(request.categories);
     const preview = buildSearchUrls(request, 1);
     const id = await createRun(savedSearchId, request.resultLimit);

@@ -1,4 +1,6 @@
 import type { SearchRequest } from "@shared/types";
+import { OlxHttpClient } from "../olx/client/OlxHttpClient.ts";
+import { OlxSearchPageParser } from "../olx/parser/OlxSearchPageParser.ts";
 import { buildSearchUrls } from "../olx/url-builder/buildSearchUrls.ts";
 
 const filters: SearchRequest["filters"] = {
@@ -68,9 +70,19 @@ const pipelines: Array<{ name: string; request: SearchRequest }> = [
   },
 ];
 
+const client = new OlxHttpClient();
+const parser = new OlxSearchPageParser();
+
 for (const pipeline of pipelines) {
   const url = buildSearchUrls(pipeline.request, 1).urls[0] ?? "";
-  console.log(JSON.stringify({ name: pipeline.name, url, instruction: "Abra o link no navegador para consultar a OLX manualmente." }));
+  try {
+    const html = await client.get(url);
+    const parsed = parser.parse(html);
+    const sample = parsed.ads.slice(0, 3).map((ad) => ({ title: ad.title, price: ad.price }));
+    console.log(JSON.stringify({ name: pipeline.name, url, ads: parsed.ads.length, warning: parsed.warning ?? null, sample }));
+  } catch (error) {
+    console.log(JSON.stringify({ name: pipeline.name, url, error: error instanceof Error ? error.message : String(error) }));
+  }
 }
 
 process.exit(0);

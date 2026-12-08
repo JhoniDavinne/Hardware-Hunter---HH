@@ -1,7 +1,6 @@
 import cors from "cors";
 import express, { type NextFunction, type Request, type RequestHandler, type Response } from "express";
 import { spawn } from "node:child_process";
-import { timingSafeEqual } from "node:crypto";
 import { ZodError } from "zod";
 import { OLX_BENEFITS } from "../olx/config/params.ts";
 import { OLX_CATEGORIES } from "../olx/config/categories.ts";
@@ -22,44 +21,11 @@ import { savedSearchSchema, searchRequestSchema } from "./schema.ts";
 
 export function createApp(): express.Express {
   const app = express();
-  const trustedOrigins = new Set([
-    "https://hardware-hunter-dbless.vercel.app",
-    "http://localhost:5173",
-    "http://127.0.0.1:5173",
-  ]);
-  app.use((req, res, next) => {
-    if (trustedOrigins.has(req.header("origin") ?? "") && req.header("access-control-request-private-network") === "true") {
-      res.setHeader("Access-Control-Allow-Private-Network", "true");
-    }
-    next();
-  });
-  app.use(cors({
-    origin: (origin, callback) => callback(null, !origin || trustedOrigins.has(origin)),
-    allowedHeaders: ["content-type", "x-hh-access"],
-    methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
-  }));
+  app.use(cors());
   app.use(express.json({ limit: "1mb" }));
 
   app.get("/api/health", (_req, res) => {
     res.json({ ok: true });
-  });
-
-  app.get("/api/access", (req, res) => {
-    const denied = accessDenied(req.header("x-hh-access"));
-    if (denied) {
-      res.status(denied.status).json({ error: denied.error });
-      return;
-    }
-    res.json({ ok: true });
-  });
-
-  app.use("/api", (req, res, next) => {
-    const denied = accessDenied(req.header("x-hh-access"));
-    if (!denied) {
-      next();
-      return;
-    }
-    res.status(denied.status).json({ error: denied.error });
   });
 
   app.post("/api/exit", (_req, res) => {
@@ -119,7 +85,7 @@ export function createApp(): express.Express {
     try {
       res.status(202).json(await searchService.start(parsed.data));
     } catch (error) {
-      res.status(error instanceof Error && error.message.includes("servidor web") ? 503 : 400).json({ error: error instanceof Error ? error.message : "Pedido inválido." });
+      res.status(400).json({ error: error instanceof Error ? error.message : "Pedido inválido." });
     }
   }));
 
@@ -247,11 +213,7 @@ export function createApp(): express.Express {
       res.status(404).json({ error: "Pesquisa não encontrada." });
       return;
     }
-    try {
-      res.status(202).json(await searchService.start(saved.request, saved.id));
-    } catch (error) {
-      res.status(error instanceof Error && error.message.includes("servidor web") ? 503 : 500).json({ error: error instanceof Error ? error.message : "Falha ao iniciar a busca." });
-    }
+    res.status(202).json(await searchService.start(saved.request, saved.id));
   }));
 
   app.use((error: unknown, _req: Request, res: Response, _next: NextFunction) => {
@@ -275,22 +237,6 @@ function numberParam(value: string | string[] | undefined): number | null {
 function invalid(res: Response, error: ZodError): void {
   const details = [...new Set(error.issues.map(describeIssue))];
   res.status(400).json({ error: details.join(" "), details });
-}
-
-function accessDenied(given: string | undefined): { status: number; error: string } | null {
-  const expected = process.env.ACCESS_CODE;
-  if (!expected) {
-    return process.env.NODE_ENV === "production"
-      ? { status: 503, error: "Senha de acesso não configurada no servidor (ACCESS_CODE)." }
-      : null;
-  }
-  if (!given) return { status: 401, error: "Senha incorreta." };
-  const expectedBuffer = Buffer.from(expected);
-  const givenBuffer = Buffer.from(given);
-  if (expectedBuffer.length !== givenBuffer.length || !timingSafeEqual(expectedBuffer, givenBuffer)) {
-    return { status: 401, error: "Senha incorreta." };
-  }
-  return null;
 }
 
 const FIELD_LABELS: Record<string, string> = {

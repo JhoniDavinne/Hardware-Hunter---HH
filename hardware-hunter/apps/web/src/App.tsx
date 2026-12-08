@@ -10,15 +10,14 @@ import {
   SunMoon,
   Trash2,
 } from "lucide-react";
-import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { ResultsPane } from "./components/ResultsPane";
 import { SaveSearchDialog } from "./components/SaveSearchDialog";
 import { SavedSearches } from "./components/SavedSearches";
 import { SearchForm } from "./components/SearchForm";
 import { categoryOptions, defaultRequest } from "./defaults";
 import { useResizable } from "./hooks/useResizable";
-import { api, getApiMode, switchApiMode } from "./lib/api";
-import { forgetAccess, hasAccess, rememberAccess, verifyAccess, verifyStoredAccess } from "./lib/access";
+import { api } from "./lib/api";
 import { cn } from "./lib/cn";
 import { blockNonDigits, displayNumber, numberOrZero } from "./lib/digits";
 import { formatCountdown, formatDuration } from "./lib/format";
@@ -45,32 +44,9 @@ export function App() {
   const [clearingHistory, setClearingHistory] = useState(false);
   const [historyClearNotice, setHistoryClearNotice] = useState<string | null>(null);
   const [exited, setExited] = useState(false);
-  const [apiMode, setApiMode] = useState(() => getApiMode());
-  const [gate, setGate] = useState<"open" | "locked" | "checking">(() =>
-    import.meta.env.DEV ? "open" : hasAccess() ? "checking" : "locked",
-  );
   const notifiedRun = useRef<number | null>(null);
   const restoredRun = useRef(false);
   const restoredSavedSearch = useRef(false);
-
-  useEffect(() => {
-    if (import.meta.env.DEV) return;
-    const onDenied = (): void => {
-      forgetAccess();
-      setGate("locked");
-    };
-    window.addEventListener("hh-access-denied", onDenied);
-    if (!hasAccess()) setGate("locked");
-    else {
-      void verifyStoredAccess()
-        .then(() => setGate("open"))
-        .catch(() => {
-          forgetAccess();
-          setGate("locked");
-        });
-    }
-    return () => window.removeEventListener("hh-access-denied", onDenied);
-  }, []);
 
   useEffect(() => {
     if (restoredRun.current || runId != null) return;
@@ -289,20 +265,6 @@ export function App() {
       ? ({ "--hh-sidebar-size": "0px" } as CSSProperties)
       : undefined;
 
-  if (gate !== "open") {
-    return (
-      <AccessGate
-        checking={gate === "checking"}
-        onUnlock={async (code) => {
-          await verifyAccess(code);
-          rememberAccess(code);
-          setGate("open");
-          await queryClient.invalidateQueries();
-        }}
-      />
-    );
-  }
-
   if (exited) {
     return (
       <div className="grid h-screen place-items-center bg-[var(--hh-bg)] px-6 text-center text-[var(--hh-text)]">
@@ -371,20 +333,6 @@ export function App() {
             </IconButton>
           </div>
           <ThemeMenu theme={theme} onChange={setTheme} />
-          <button
-            type="button"
-            className="hh-icon-button px-2 text-[10px]"
-            title={apiMode === "local" ? "Conectado ao Docker local. Clique para voltar ao servidor web." : "Conectado ao servidor web. Clique para usar o Docker local."}
-            onClick={() => {
-              void switchApiMode(apiMode === "local" ? "cloud" : "local").then(() => {
-                setApiMode(getApiMode());
-              }).catch((cause: unknown) => {
-                setError(cause instanceof Error ? cause.message : "Não foi possível trocar a conexão.");
-              });
-            }}
-          >
-            {apiMode === "local" ? "Docker local" : "Servidor web"}
-          </button>
           <button type="button" className="hh-icon-button" title="Sair" aria-label="Sair" onClick={() => void exitApp()}>
             <Power size={14} />
           </button>
@@ -563,70 +511,6 @@ export function App() {
     </div>
   );
 
-}
-
-function AccessGate({ checking, onUnlock }: { checking: boolean; onUnlock: (code: string) => Promise<void> }) {
-  const [code, setCode] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [pending, setPending] = useState(false);
-  const [connectionPending, setConnectionPending] = useState(false);
-  const localMode = getApiMode() === "local";
-
-  async function submit(event: FormEvent): Promise<void> {
-    event.preventDefault();
-    setPending(true);
-    setError(null);
-    try {
-      await onUnlock(code);
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Senha incorreta.");
-    } finally {
-      setPending(false);
-    }
-  }
-
-  return (
-    <div className="grid h-screen place-items-center bg-[var(--hh-bg)] px-6 text-[var(--hh-text)]">
-      <form className="w-full max-w-sm space-y-3" onSubmit={(event) => void submit(event)}>
-        <h1 className="text-lg font-semibold">Hardware Hunter</h1>
-        <p className="text-sm text-[var(--hh-muted)]">Digite a senha para acessar a plataforma.</p>
-        <div className="rounded-md border border-[var(--hh-border)] bg-[var(--hh-surface)] p-3 text-xs">
-          <p className="font-medium">Conexão: {localMode ? "Docker deste computador" : "Servidor web"}</p>
-          <p className="mt-1 text-[var(--hh-muted)]">
-            {localMode
-              ? "A busca roda pelo seu Docker e usa a internet do seu computador. Os dados ficam no banco local."
-              : "O servidor web usa um IP de datacenter, que pode ser recusado pela OLX."}
-          </p>
-          <button
-            type="button"
-            className="mt-2 text-amber-700 underline dark:text-amber-300"
-            disabled={connectionPending}
-            onClick={() => {
-              setConnectionPending(true);
-              setError(null);
-              void switchApiMode(localMode ? "cloud" : "local").catch((cause: unknown) => {
-                setError(cause instanceof Error ? cause.message : "Não foi possível conectar ao Docker local.");
-                setConnectionPending(false);
-              });
-            }}
-          >
-            {connectionPending ? "Conectando…" : localMode ? "Voltar ao servidor web" : "Usar Docker deste computador"}
-          </button>
-        </div>
-        {checking ? (
-          <p className="text-sm">Conferindo a senha…</p>
-        ) : (
-          <>
-            <input className="field w-full" type="password" autoComplete="current-password" value={code} onChange={(event) => setCode(event.target.value)} />
-            {error && <p className="text-xs text-red-600 dark:text-red-300">{error}</p>}
-            <button type="submit" className="hh-button" disabled={pending || code.length === 0}>
-              {pending ? "Entrando…" : "Entrar"}
-            </button>
-          </>
-        )}
-      </form>
-    </div>
-  );
 }
 
 function ThemeMenu({ theme, onChange }: { theme: ThemeMode; onChange: (theme: ThemeMode) => void }) {
