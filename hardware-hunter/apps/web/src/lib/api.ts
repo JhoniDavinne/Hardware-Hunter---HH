@@ -9,11 +9,32 @@ import type {
   UrlPreview,
 } from "@shared/types";
 
-const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/$/, "");
 const ACCESS_KEY = "hh-access";
+const API_MODE_KEY = "hh-api-mode";
+const LOCAL_API_BASE_URL = "http://localhost:3000";
+
+export type ApiMode = "cloud" | "local";
+
+export function getApiMode(): ApiMode {
+  return localStorage.getItem(API_MODE_KEY) === "local" ? "local" : "cloud";
+}
+
+function apiBaseUrl(): string {
+  if (getApiMode() === "local") return LOCAL_API_BASE_URL;
+  return (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/$/, "");
+}
+
+export async function switchApiMode(mode: ApiMode): Promise<void> {
+  if (mode === "local") {
+    const response = await fetch(`${LOCAL_API_BASE_URL}/api/health`, { cache: "no-store" });
+    if (!response.ok) throw new Error("Docker local não respondeu. Inicie a plataforma no Docker e tente novamente.");
+  }
+  localStorage.setItem(API_MODE_KEY, mode);
+  window.location.reload();
+}
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(`${API_BASE_URL}${path}`, {
+  const response = await fetch(`${apiBaseUrl()}${path}`, {
     ...init,
     headers: {
       "content-type": "application/json",
@@ -30,7 +51,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
 export const api = {
   verifyAccess: async (code: string): Promise<void> => {
-    const response = await fetch(`${API_BASE_URL}/api/access`, { headers: { "x-hh-access": code } });
+    const response = await fetch(`${apiBaseUrl()}/api/access`, { headers: { "x-hh-access": code } });
     const body = (await response.json().catch(() => ({}))) as { error?: string };
     if (!response.ok) throw new Error(body.error ?? "Senha incorreta.");
   },
