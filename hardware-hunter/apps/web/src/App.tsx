@@ -4,7 +4,6 @@ import {
   Bell,
   ChevronLeft,
   ChevronUp,
-  ExternalLink,
   Loader2,
   PanelLeft,
   Power,
@@ -18,11 +17,11 @@ import { SavedSearches } from "./components/SavedSearches";
 import { SearchForm } from "./components/SearchForm";
 import { categoryOptions, defaultRequest } from "./defaults";
 import { useResizable } from "./hooks/useResizable";
-import { api } from "./lib/api";
+import { api, getApiMode, switchApiMode } from "./lib/api";
 import { forgetAccess, hasAccess, rememberAccess, verifyAccess, verifyStoredAccess } from "./lib/access";
 import { cn } from "./lib/cn";
 import { blockNonDigits, displayNumber, numberOrZero } from "./lib/digits";
-import { formatDuration } from "./lib/format";
+import { formatCountdown, formatDuration } from "./lib/format";
 
 type ThemeMode = "light" | "dark" | "system";
 type Pane = "results" | "favorites" | "history";
@@ -39,10 +38,14 @@ export function App() {
   const [theme, setTheme] = useState<ThemeMode>(() => readTheme());
   const [menuLayout, setMenuLayout] = useState<MenuLayout>(() => readMenuLayout());
   const [menuOpen, setMenuOpen] = useState(() => readMenuOpen());
+  const [refreshMs, setRefreshMs] = useState(0);
+  const [nextRefreshAt, setNextRefreshAt] = useState<number | null>(null);
+  const [now, setNow] = useState(() => Date.now());
   const [notifyScore, setNotifyScore] = useState(70);
   const [clearingHistory, setClearingHistory] = useState(false);
   const [historyClearNotice, setHistoryClearNotice] = useState<string | null>(null);
   const [exited, setExited] = useState(false);
+  const [apiMode, setApiMode] = useState(() => getApiMode());
   const [gate, setGate] = useState<"open" | "locked" | "checking">(() =>
     import.meta.env.DEV ? "open" : hasAccess() ? "checking" : "locked",
   );
@@ -153,6 +156,29 @@ export function App() {
     new Notification("Novo anúncio promissor encontrado", { body });
   }, [run.data, notifyScore]);
 
+  const refreshRunning = run.data?.run.status === "running";
+
+  useEffect(() => {
+    if (!savedId || refreshMs === 0 || refreshRunning) {
+      setNextRefreshAt(null);
+      return;
+    }
+    const due = Date.now() + refreshMs;
+    setNextRefreshAt(due);
+    setNow(Date.now());
+    const tick = window.setInterval(() => setNow(Date.now()), 1000);
+    const timer = window.setTimeout(() => {
+      void api.runSaved(savedId).then((started) => {
+        setRunId(started.id);
+        setPane("results");
+      });
+    }, refreshMs);
+    return () => {
+      window.clearInterval(tick);
+      window.clearTimeout(timer);
+    };
+  }, [savedId, refreshMs, refreshRunning]);
+
   const favorite = useMutation({
     mutationFn: async (ad: Advertisement) => {
       if (!ad.id) throw new Error("Anúncio sem id.");
@@ -166,14 +192,15 @@ export function App() {
     },
   });
 
-  function startSearch(): void {
+  async function startSearch(body: SearchRequest = request): Promise<void> {
     setError(null);
-    const url = preview.data?.urls[0];
-    if (!url) {
-      setError("A URL da busca ainda está sendo preparada. Tente novamente em instantes.");
-      return;
+    try {
+      const started = await api.search(body);
+      setRunId(started.id);
+      setPane("results");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Não foi possível buscar.");
     }
-    window.open(url, "_blank", "noopener,noreferrer");
   }
 
   async function confirmSave(choice: { kind: "overwrite"; id: number } | { kind: "create"; name: string }): Promise<void> {
@@ -228,22 +255,9 @@ export function App() {
 
   async function executeSaved(item: SavedSearch): Promise<void> {
     loadSaved(item);
-    setError(null);
-    const tab = window.open("about:blank", "_blank");
-    if (!tab) {
-      setError("O navegador bloqueou a nova aba. Carregue a pesquisa e abra a URL em URLs geradas.");
-      return;
-    }
-    try {
-      const result = await api.preview(item.request);
-      const url = result.urls[0];
-      if (!url) throw new Error("Não foi possível montar a URL desta pesquisa.");
-      tab.opener = null;
-      tab.location.replace(url);
-    } catch (cause) {
-      tab.close();
-      setError(cause instanceof Error ? cause.message : "Não foi possível abrir a pesquisa na OLX.");
-    }
+    const started = await api.runSaved(item.id);
+    setRunId(started.id);
+    setPane("results");
   }
 
   const running = run.data?.run.status === "running";
@@ -357,6 +371,20 @@ export function App() {
             </IconButton>
           </div>
           <ThemeMenu theme={theme} onChange={setTheme} />
+          <button
+            type="button"
+            className="hh-icon-button px-2 text-[10px]"
+            title={apiMode === "local" ? "Conectado ao Docker local. Clique para voltar ao servidor web." : "Conectado ao servidor web. Clique para usar o Docker local."}
+            onClick={() => {
+              void switchApiMode(apiMode === "local" ? "cloud" : "local").then(() => {
+                setApiMode(getApiMode());
+              }).catch((cause: unknown) => {
+                setError(cause instanceof Error ? cause.message : "Não foi possível trocar a conexão.");
+              });
+            }}
+          >
+            {apiMode === "local" ? "Docker local" : "Servidor web"}
+          </button>
           <button type="button" className="hh-icon-button" title="Sair" aria-label="Sair" onClick={() => void exitApp()}>
             <Power size={14} />
           </button>
@@ -371,6 +399,7 @@ export function App() {
                 categories={categories.data?.length ? categories.data : categoryOptions}
                 locations={locations.data ?? []}
                 preview={preview.data}
+                running={running}
                 orientation={menuLayout}
                 actionsInToolbar={!vertical}
                 savedSearches={(
@@ -385,8 +414,26 @@ export function App() {
                 trackingControls={
                   <>
                     <section className="min-w-0 space-y-2 rounded-md border border-[var(--hh-border)] bg-[var(--hh-surface)] p-2.5 text-xs">
-                      <h3 className="text-[10px] font-semibold tracking-[0.08em] text-[var(--hh-muted)] uppercase">Busca e alerta</h3>
-                      <p className="text-[10px] text-[var(--hh-muted)]">Atualização automática suspensa. Use as pesquisas salvas para abrir os resultados diretamente na OLX.</p>
+                      <h3 className="text-[10px] font-semibold tracking-[0.08em] text-[var(--hh-muted)] uppercase">Agendamento e alerta</h3>
+                    <label className="block min-w-0">
+                      Atualização automática
+                      <select className="field mt-1" value={refreshMs} onChange={(event) => setRefreshMs(Number(event.target.value))}>
+                        <option value={0}>Desativado</option>
+                        <option value={300000}>5 minutos</option>
+                        <option value={600000}>10 minutos</option>
+                        <option value={1800000}>30 minutos</option>
+                        <option value={3600000}>1 hora</option>
+                      </select>
+                      {refreshMs > 0 && (
+                        <p className="mt-1 text-[10px] text-[var(--hh-muted)]" aria-live="polite">
+                          {savedId == null
+                            ? "Carregue uma pesquisa salva para agendar."
+                            : refreshRunning
+                              ? "Atualizando agora."
+                              : `Próxima atualização em ${formatCountdown(nextRefreshAt == null ? refreshMs : Math.max(0, nextRefreshAt - now))}`}
+                        </p>
+                      )}
+                    </label>
                     <label className="block min-w-0">
                       Notificar somente Score ≥
                       <input
@@ -427,7 +474,10 @@ export function App() {
                   </>
                 }
                 onChange={setRequest}
-                onSubmit={startSearch}
+                onSubmit={() => void startSearch()}
+                onCancel={() => {
+                  if (runId != null) void api.cancel(runId);
+                }}
               />
             </div>
           ) : (
@@ -455,11 +505,7 @@ export function App() {
         </button>
         <main className="flex min-h-0 min-w-0 flex-1 flex-col gap-2 overflow-hidden p-3">
           {error && <p className="rounded-md border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-600 dark:text-red-300">{error}</p>}
-          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">
-            <p className="min-w-0 flex-1">A busca automática foi pausada: a OLX bloqueia a coleta deste serviço. Pesquise diretamente no site; limite menor não elimina bloqueio de servidor. Automação exige autorização da OLX ou fonte licenciada.</p>
-            {preview.data?.urls[0] && <a className="hh-button shrink-0" href={preview.data.urls[0]} target="_blank" rel="noreferrer"><ExternalLink size={12} /> Abrir na OLX</a>}
-          </div>
-          {run.data?.run.message && !run.data.run.message.startsWith("A OLX bloqueou esta busca") && <p className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">{run.data.run.message}</p>}
+          {run.data?.run.message && <p className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">{run.data.run.message}</p>}
           {pane === "history" && historyClearNotice && !clearingHistory && (
             <p className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-800 dark:text-emerald-200">
               {historyClearNotice}
@@ -501,9 +547,13 @@ export function App() {
                 categories={categories.data?.length ? categories.data : categoryOptions}
                 locations={locations.data ?? []}
                 preview={preview.data}
+                running={running}
                 orientation="horizontal"
                 onChange={setRequest}
-                onSubmit={startSearch}
+                onSubmit={() => void startSearch()}
+                onCancel={() => {
+                  if (runId != null) void api.cancel(runId);
+                }}
               />
             )}
           </div>
@@ -519,6 +569,8 @@ function AccessGate({ checking, onUnlock }: { checking: boolean; onUnlock: (code
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const [connectionPending, setConnectionPending] = useState(false);
+  const localMode = getApiMode() === "local";
 
   async function submit(event: FormEvent): Promise<void> {
     event.preventDefault();
@@ -538,6 +590,29 @@ function AccessGate({ checking, onUnlock }: { checking: boolean; onUnlock: (code
       <form className="w-full max-w-sm space-y-3" onSubmit={(event) => void submit(event)}>
         <h1 className="text-lg font-semibold">Hardware Hunter</h1>
         <p className="text-sm text-[var(--hh-muted)]">Digite a senha para acessar a plataforma.</p>
+        <div className="rounded-md border border-[var(--hh-border)] bg-[var(--hh-surface)] p-3 text-xs">
+          <p className="font-medium">Conexão: {localMode ? "Docker deste computador" : "Servidor web"}</p>
+          <p className="mt-1 text-[var(--hh-muted)]">
+            {localMode
+              ? "A busca roda pelo seu Docker e usa a internet do seu computador. Os dados ficam no banco local."
+              : "O servidor web usa um IP de datacenter, que pode ser recusado pela OLX."}
+          </p>
+          <button
+            type="button"
+            className="mt-2 text-amber-700 underline dark:text-amber-300"
+            disabled={connectionPending}
+            onClick={() => {
+              setConnectionPending(true);
+              setError(null);
+              void switchApiMode(localMode ? "cloud" : "local").catch((cause: unknown) => {
+                setError(cause instanceof Error ? cause.message : "Não foi possível conectar ao Docker local.");
+                setConnectionPending(false);
+              });
+            }}
+          >
+            {connectionPending ? "Conectando…" : localMode ? "Voltar ao servidor web" : "Usar Docker deste computador"}
+          </button>
+        </div>
         {checking ? (
           <p className="text-sm">Conferindo a senha…</p>
         ) : (

@@ -7,7 +7,6 @@ import { OLX_BENEFITS } from "../olx/config/params.ts";
 import { OLX_CATEGORIES } from "../olx/config/categories.ts";
 import { OLX_LOCATIONS } from "../olx/config/locations.ts";
 import { buildSearchUrls } from "../olx/url-builder/buildSearchUrls.ts";
-import { OlxSearchUnavailableError } from "../olx/client/errors.ts";
 import { clearHistory, dashboardStats, getAdvertisement, listAdvertisements, removeFavorite, setFavorite } from "../repositories/advertisements.ts";
 import {
   createSavedSearch,
@@ -23,7 +22,22 @@ import { savedSearchSchema, searchRequestSchema } from "./schema.ts";
 
 export function createApp(): express.Express {
   const app = express();
-  app.use(cors());
+  const trustedOrigins = new Set([
+    "https://hardware-hunter-dbless.vercel.app",
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+  ]);
+  app.use((req, res, next) => {
+    if (trustedOrigins.has(req.header("origin") ?? "") && req.header("access-control-request-private-network") === "true") {
+      res.setHeader("Access-Control-Allow-Private-Network", "true");
+    }
+    next();
+  });
+  app.use(cors({
+    origin: (origin, callback) => callback(null, !origin || trustedOrigins.has(origin)),
+    allowedHeaders: ["content-type", "x-hh-access"],
+    methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+  }));
   app.use(express.json({ limit: "1mb" }));
 
   app.get("/api/health", (_req, res) => {
@@ -105,8 +119,7 @@ export function createApp(): express.Express {
     try {
       res.status(202).json(await searchService.start(parsed.data));
     } catch (error) {
-      const status = error instanceof OlxSearchUnavailableError ? 503 : 400;
-      res.status(status).json({ error: error instanceof Error ? error.message : "Pedido inválido." });
+      res.status(error instanceof Error && error.message.includes("servidor web") ? 503 : 400).json({ error: error instanceof Error ? error.message : "Pedido inválido." });
     }
   }));
 
@@ -234,12 +247,16 @@ export function createApp(): express.Express {
       res.status(404).json({ error: "Pesquisa não encontrada." });
       return;
     }
-    res.status(202).json(await searchService.start(saved.request, saved.id));
+    try {
+      res.status(202).json(await searchService.start(saved.request, saved.id));
+    } catch (error) {
+      res.status(error instanceof Error && error.message.includes("servidor web") ? 503 : 500).json({ error: error instanceof Error ? error.message : "Falha ao iniciar a busca." });
+    }
   }));
 
   app.use((error: unknown, _req: Request, res: Response, _next: NextFunction) => {
     const message = error instanceof Error ? error.message : "Erro interno.";
-    res.status(error instanceof OlxSearchUnavailableError ? 503 : 500).json({ error: message });
+    res.status(500).json({ error: message });
   });
 
   return app;

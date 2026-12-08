@@ -1,5 +1,5 @@
 import type { CategoryOption, LocationOption, SearchRequest, UrlPreview } from "@shared/types";
-import { ChevronDown, ExternalLink, Link2, Search, SlidersHorizontal } from "lucide-react";
+import { ChevronDown, ExternalLink, Link2, Search, SlidersHorizontal, X } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { lines, unlines } from "../defaults";
 import { blockNonDigits, displayNumber, numberOrNull, numberOrZero } from "../lib/digits";
@@ -10,6 +10,7 @@ interface SearchFormProps {
   categories: CategoryOption[];
   locations: LocationOption[];
   preview?: UrlPreview;
+  running: boolean;
   orientation: "vertical" | "horizontal";
   compact?: boolean;
   actionsInToolbar?: boolean;
@@ -17,6 +18,7 @@ interface SearchFormProps {
   savedSearches?: ReactNode;
   onChange: (request: SearchRequest) => void;
   onSubmit: () => void;
+  onCancel: () => void;
 }
 
 export function SearchForm({
@@ -24,6 +26,7 @@ export function SearchForm({
   categories,
   locations,
   preview,
+  running,
   orientation,
   compact = false,
   actionsInToolbar = false,
@@ -31,6 +34,7 @@ export function SearchForm({
   savedSearches,
   onChange,
   onSubmit,
+  onCancel,
 }: SearchFormProps) {
   const patch = (partial: Partial<SearchRequest>): void => onChange({ ...request, ...partial });
   const selectedBenefits = new Set(request.olxFilters.benefits ?? []);
@@ -43,18 +47,74 @@ export function SearchForm({
   const [excludedText, setExcludedText] = useKeywordDraft(request.filters.excludedKeywords, (keywords) =>
     patch({ filters: { ...request.filters, excludedKeywords: keywords } }),
   );
+  const [limitText, setLimitText] = useState(String(request.resultLimit));
   const [criteriaExpanded, setCriteriaExpanded] = useState(true);
+  useEffect(() => setLimitText(String(request.resultLimit)), [request.resultLimit]);
   const compactActions = (
     <div className={cn("flex min-w-0 items-center gap-1.5", orientation === "vertical" && "w-full")}>
-      <button type="submit" className={cn("hh-button-primary", orientation === "vertical" && "min-w-0 flex-1 justify-center")}>
-        <ExternalLink size={13} /> Abrir na OLX
+      <label className="flex shrink-0 items-center gap-1 text-[10px] text-[var(--hh-muted)]">
+        Resultados
+        <input
+          className="control w-16"
+          aria-label="Quantidade de resultados"
+          inputMode="numeric"
+          pattern="[0-9]*"
+          list="hh-result-limits"
+          value={limitText}
+          onKeyDown={blockNonDigits}
+          onChange={(event) => {
+            const digits = event.target.value.replace(/\D/g, "");
+            setLimitText(digits);
+            const next = numberOrNull(digits);
+            if (next != null && next >= 1) patch({ resultLimit: next });
+          }}
+          onBlur={() => {
+            if (numberOrNull(limitText) == null) setLimitText(String(request.resultLimit));
+          }}
+        />
+        <datalist id="hh-result-limits">
+          {[50, 100, 250, 500, 1000].map((limit) => <option key={limit} value={limit} />)}
+        </datalist>
+      </label>
+      <button type="submit" className={cn("hh-button-primary", orientation === "vertical" && "min-w-0 flex-1 justify-center")} disabled={running}>
+        <Search size={13} /> Pesquisar
+      </button>
+      <button type="button" className="hh-icon-button" title="Cancelar busca" aria-label="Cancelar busca" onClick={onCancel} disabled={!running}>
+        <X size={13} />
       </button>
     </div>
   );
   const actionBar = (
     <section className="flex min-w-0 flex-wrap items-center gap-1.5 rounded-md border border-[var(--hh-border)] bg-[var(--hh-surface)] p-2.5">
-      <button type="submit" className="hh-button-primary">
-        <ExternalLink size={13} /> Abrir na OLX
+      <label className="mr-auto flex items-center gap-1.5 text-[var(--hh-muted)]">
+        Resultados
+        <input
+          className="control w-20"
+          aria-label="Quantidade de resultados"
+          inputMode="numeric"
+          pattern="[0-9]*"
+          list="hh-result-limits"
+          value={limitText}
+          onKeyDown={blockNonDigits}
+          onChange={(event) => {
+            const digits = event.target.value.replace(/\D/g, "");
+            setLimitText(digits);
+            const next = numberOrNull(digits);
+            if (next != null && next >= 1) patch({ resultLimit: next });
+          }}
+          onBlur={() => {
+            if (numberOrNull(limitText) == null) setLimitText(String(request.resultLimit));
+          }}
+        />
+        <datalist id="hh-result-limits">
+          {[50, 100, 250, 500, 1000].map((limit) => <option key={limit} value={limit} />)}
+        </datalist>
+      </label>
+      <button type="submit" className="hh-button-primary" disabled={running}>
+        <Search size={13} /> Pesquisar
+      </button>
+      <button type="button" className="hh-icon-button" title="Cancelar busca" aria-label="Cancelar busca" onClick={onCancel} disabled={!running}>
+        <X size={13} />
       </button>
     </section>
   );

@@ -1,11 +1,11 @@
 import type { SavedSearch, SearchRequest } from "@shared/types";
-import { ChevronDown, ExternalLink, Pencil, Search, Trash2 } from "lucide-react";
+import { ChevronDown, Pencil, Play, Search, Trash2 } from "lucide-react";
 import { cn } from "../lib/cn";
 
 export function savedSearchSummary(request: SearchRequest): string {
   const term = request.query.trim() || "sem termo";
   const location = request.location.trim() || "sem localidade";
-  return `${term} - ${location}`;
+  return `${term} - ${location} - ${request.resultLimit}`;
 }
 
 interface SavedSearchesProps {
@@ -40,8 +40,8 @@ export function SavedSearches({ items, activeId, onRun, onEdit, onDelete }: Save
                 <button type="button" className="hh-icon-button size-7! h-7!" title="Editar pesquisa" aria-label={`Editar ${item.name}`} onClick={() => onEdit(item)}>
                   <Pencil size={11} />
                 </button>
-                <button type="button" className="hh-icon-button size-7! h-7!" title="Abrir pesquisa na OLX" aria-label={`Abrir ${item.name} na OLX`} onClick={() => onRun(item)}>
-                  <ExternalLink size={11} />
+                <button type="button" className="hh-icon-button size-7! h-7!" title="Executar pesquisa" aria-label={`Executar ${item.name}`} onClick={() => onRun(item)}>
+                  <Play size={11} fill="currentColor" />
                 </button>
                 <button type="button" className="hh-icon-button size-7! h-7! opacity-60 group-hover:opacity-100" title="Excluir pesquisa" aria-label={`Excluir ${item.name}`} onClick={() => onDelete(item.id)}>
                   <Trash2 size={11} />
